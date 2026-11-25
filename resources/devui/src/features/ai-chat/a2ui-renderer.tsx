@@ -18,7 +18,8 @@ import { injectBasicCatalogStyles } from "@a2ui/web_core/catalogs/basic/v1"
 import type { AgentToRendererMessage } from "@a2ui/web_core/v1_0"
 
 import { useIsDark } from "@/features/zip-file/file-icon"
-import { chatCatalog } from "@/features/ai-chat/catalog"
+import { chatBasicCatalog } from "@/features/ai-chat/catalog"
+import { playgroundCatalog } from "@/features/ai-chat/playground-catalog"
 import { cn } from "@/lib/utils"
 
 if (typeof document !== "undefined") {
@@ -54,71 +55,79 @@ function themeStyle(isDark: boolean): CSSProperties {
     "--a2ui-color-border": "var(--border)",
     "--a2ui-color-input": "var(--background)",
     "--a2ui-color-on-input": "var(--foreground)",
-    "--a2ui-border-radius": "calc(var(--radius) - 2px)",
+    "--a2ui-border-radius": "0.75rem",
     "--a2ui-border-width": "1px",
-    "--a2ui-border": "1px solid var(--border)",
+    "--a2ui-border":
+      "1px solid color-mix(in srgb, var(--border) 75%, transparent)",
     "--a2ui-font-family-title": "inherit",
     "--a2ui-font-family-monospace": "var(--font-family)",
-    "--a2ui-font-size": "0.875rem",
+    "--a2ui-font-size": "0.8125rem",
     "--a2ui-font-scale": "1.15",
     "--a2ui-line-height-body": "1.6",
-    "--a2ui-line-height-headings": "1.35",
+    "--a2ui-line-height-headings": "1.3",
     "--a2ui-grid-base": "0.75rem",
     "--a2ui-text-color-text": "var(--foreground)",
     "--a2ui-text-caption-color": "var(--muted-foreground)",
     "--a2ui-text-a-color": "var(--primary)",
     "--a2ui-text-a-font-weight": "500",
-    "--a2ui-label-font-size": "0.75rem",
-    "--a2ui-label-font-weight": "500",
-    "--a2ui-card-background": "var(--card)",
-    "--a2ui-card-border": "1px solid var(--border)",
-    "--a2ui-card-border-radius": "calc(var(--radius) - 2px)",
-    "--a2ui-card-padding": "1rem",
+    "--a2ui-label-font-size": "0.6875rem",
+    "--a2ui-label-font-weight": "600",
+    "--a2ui-card-background":
+      "radial-gradient(140% 120% at 100% 0%, color-mix(in srgb, var(--primary) 7%, transparent) 0%, transparent 55%), linear-gradient(180deg, color-mix(in srgb, var(--primary) 4%, var(--card)) 0%, var(--card) 5rem)",
+    "--a2ui-card-border":
+      "1px solid color-mix(in srgb, var(--border) 75%, transparent)",
+    "--a2ui-card-border-radius": "var(--radius)",
+    "--a2ui-card-padding": "0.625rem",
     "--a2ui-card-margin": "0",
-    "--a2ui-card-box-shadow": "none",
-    "--a2ui-button-border-radius": "calc(var(--radius) - 2px)",
-    "--a2ui-button-border": "1px solid var(--input)",
-    "--a2ui-button-padding": "0.375rem 0.75rem",
+    "--a2ui-card-box-shadow":
+      "0 1px 2px 0 rgb(0 0 0 / 0.04), 0 18px 40px -30px rgb(0 0 0 / 0.45)",
+    "--a2ui-button-border-radius": "var(--radius)",
+    "--a2ui-button-border":
+      "1px solid color-mix(in srgb, var(--border) 80%, transparent)",
+    "--a2ui-button-padding": "0.3125rem 0.5625rem",
     "--a2ui-button-margin": "0",
-    "--a2ui-button-font-weight": "500",
+    "--a2ui-button-font-weight": "600",
     "--a2ui-textfield-border": "1px solid var(--input)",
-    "--a2ui-textfield-border-radius": "calc(var(--radius) - 2px)",
-    "--a2ui-textfield-padding": "0.375rem 0.625rem",
+    "--a2ui-textfield-border-radius": "var(--radius)",
+    "--a2ui-textfield-padding": "0.375rem 0.5625rem",
     "--a2ui-textfield-color-border-focus": "var(--ring)",
     "--a2ui-textfield-color-error": "var(--destructive)",
     "--a2ui-checkbox-border": "1px solid var(--input)",
-    "--a2ui-checkbox-border-radius": "calc(var(--radius) - 4px)",
-    "--a2ui-checkbox-gap": "0.5rem",
+    "--a2ui-checkbox-border-radius": "var(--radius)",
+    "--a2ui-checkbox-gap": "0.375rem",
     "--a2ui-checkbox-margin": "0",
     "--a2ui-checkbox-color-error": "var(--destructive)",
-    "--a2ui-choicepicker-chip-border-radius": "calc(var(--radius) - 2px)",
-    "--a2ui-choicepicker-chip-padding": "0.25rem 0.625rem",
+    "--a2ui-choicepicker-chip-border-radius": "999px",
+    "--a2ui-choicepicker-chip-padding": "0.1875rem 0.5rem",
     "--a2ui-choicepicker-chip-background": "var(--muted)",
     "--a2ui-choicepicker-chip-background-selected": "var(--primary)",
-    "--a2ui-choicepicker-chip-border": "1px solid var(--border)",
+    "--a2ui-choicepicker-chip-border":
+      "1px solid color-mix(in srgb, var(--border) 80%, transparent)",
     "--a2ui-choicepicker-color-error": "var(--destructive)",
     "--a2ui-slider-margin": "0",
     "--a2ui-slider-track-color": "var(--muted)",
     "--a2ui-slider-thumb-color": "var(--primary)",
     "--a2ui-slider-color-error": "var(--destructive)",
-    "--a2ui-divider-border": "1px solid var(--border)",
-    "--a2ui-divider-spacing": "0.75rem",
+    "--a2ui-divider-border":
+      "1px solid color-mix(in srgb, var(--border) 65%, transparent)",
+    "--a2ui-divider-spacing": "0.5rem",
     "--a2ui-list-padding": "0",
-    "--a2ui-list-gap": "0.75rem",
-    "--a2ui-row-gap": "0.75rem",
-    "--a2ui-column-gap": "0.75rem",
-    "--a2ui-tabs-border": "1px solid var(--border)",
+    "--a2ui-list-gap": "0.375rem",
+    "--a2ui-row-gap": "0.5rem",
+    "--a2ui-column-gap": "0.5rem",
+    "--a2ui-tabs-border": "none",
     "--a2ui-tabs-header-background": "transparent",
     "--a2ui-tabs-header-background-active": "transparent",
     "--a2ui-tabs-header-color": "var(--muted-foreground)",
     "--a2ui-tabs-header-color-active": "var(--foreground)",
     "--a2ui-tabs-content-padding": "0.75rem 0 0",
     "--a2ui-modal-background": "var(--card)",
-    "--a2ui-modal-border-radius": "calc(var(--radius) - 2px)",
-    "--a2ui-modal-padding": "1.25rem",
-    "--a2ui-modal-box-shadow": "0 10px 30px -10px rgb(0 0 0 / 0.3)",
-    "--a2ui-modal-backdrop-bg": "rgb(0 0 0 / 0.5)",
-    "--a2ui-image-border-radius": "calc(var(--radius) - 2px)",
+    "--a2ui-modal-border-radius": "var(--radius)",
+    "--a2ui-modal-padding": "1rem",
+    "--a2ui-modal-box-shadow":
+      "0 24px 60px -20px rgb(0 0 0 / 0.45), 0 2px 8px rgb(0 0 0 / 0.08)",
+    "--a2ui-modal-backdrop-bg": "rgb(0 0 0 / 0.45)",
+    "--a2ui-image-border-radius": "0.75rem",
   } as CSSProperties
 }
 
@@ -156,6 +165,96 @@ function normalizeBindings(value: unknown): unknown {
   return next
 }
 
+function normalizeChecks(component: unknown): unknown {
+  if (!component || typeof component !== "object") {
+    return component
+  }
+
+  const record = component as Record<string, unknown>
+  const checks = record.checks
+  if (!Array.isArray(checks)) {
+    return component
+  }
+
+  const next: unknown[] = []
+  for (const check of checks) {
+    if (!check || typeof check !== "object") {
+      next.push(check)
+      continue
+    }
+    const rule = check as { condition?: Record<string, unknown> }
+    const condition = rule.condition
+    if (
+      condition &&
+      typeof condition === "object" &&
+      condition["@call"] === "required" &&
+      !condition.args
+    ) {
+      if (!("value" in record)) continue
+      next.push({
+        ...rule,
+        condition: { ...condition, args: { value: record.value } },
+      })
+      continue
+    }
+    next.push(check)
+  }
+  return { ...record, checks: next }
+}
+
+type RawComponent = {
+  id?: unknown
+  child?: unknown
+  children?: unknown
+}
+
+function collectRefs(component: RawComponent): string[] {
+  const refs: string[] = []
+  if (typeof component.child === "string") refs.push(component.child)
+  const children = component.children
+  if (Array.isArray(children)) {
+    for (const item of children) {
+      if (typeof item === "string") refs.push(item)
+    }
+  } else if (children && typeof children === "object") {
+    const id = (children as { componentId?: unknown }).componentId
+    if (typeof id === "string") refs.push(id)
+  }
+  return refs
+}
+
+function ensureRootId(components: unknown[]): unknown[] {
+  const records = components.filter(
+    (item): item is RawComponent & Record<string, unknown> =>
+      Boolean(item) && typeof item === "object" && !Array.isArray(item)
+  )
+  if (records.some((item) => item.id === "root")) return components
+
+  const referenced = new Set<string>()
+  for (const item of records) {
+    for (const ref of collectRefs(item)) referenced.add(ref)
+  }
+  const roots = records.filter(
+    (item) =>
+      item.component === "Card" &&
+      typeof item.id === "string" &&
+      item.id !== "" &&
+      !referenced.has(item.id)
+  )
+  if (roots.length !== 1) return components
+
+  const root = roots[0]
+  return components.map((item) =>
+    item === root ? { ...(item as Record<string, unknown>), id: "root" } : item
+  )
+}
+
+function normalizeComponents(components: unknown[]): unknown[] {
+  const parsed = normalizeBindings(components)
+  if (!Array.isArray(parsed)) return components
+  return ensureRootId(parsed.map(normalizeChecks))
+}
+
 function normalizeMessage(
   message: AgentToRendererMessage
 ): AgentToRendererMessage {
@@ -169,7 +268,7 @@ function normalizeMessage(
   if (create && Array.isArray(create.components)) {
     next.createSurface = {
       ...create,
-      components: normalizeBindings(create.components),
+      components: normalizeComponents(create.components),
     }
   }
 
@@ -177,23 +276,11 @@ function normalizeMessage(
   if (update && Array.isArray(update.components)) {
     next.updateComponents = {
       ...update,
-      components: normalizeBindings(update.components),
+      components: normalizeComponents(update.components),
     }
   }
 
   return next as unknown as AgentToRendererMessage
-}
-
-function isAlertsMessage(messages: AgentToRendererMessage[]) {
-  for (const message of messages) {
-    const create = (message as Record<string, unknown>).createSurface as
-      | { components?: { component?: string }[] }
-      | undefined
-    if (!create || !Array.isArray(create.components)) continue
-    const names = new Set(create.components.map((item) => item?.component))
-    if (names.has("Icon") && names.has("List")) return true
-  }
-  return false
 }
 
 type FlatComponent = {
@@ -203,33 +290,48 @@ type FlatComponent = {
   children?: unknown
 }
 
-function isDetailMessage(messages: AgentToRendererMessage[]) {
+function surfaceComponents(messages: AgentToRendererMessage[]) {
+  const out: FlatComponent[] = []
   for (const message of messages) {
-    const create = (message as Record<string, unknown>).createSurface as
+    const record = message as Record<string, unknown>
+    const create = record.createSurface as
       | { components?: FlatComponent[] }
       | undefined
-    if (!create || !Array.isArray(create.components)) continue
+    if (Array.isArray(create?.components)) out.push(...create.components)
 
-    const components = create.components
-    const card = components.find((item) => item?.component === "Card")
-    const rootColumn = typeof card?.child === "string" ? card.child : ""
-    const rowIds = new Set(
-      components
-        .filter((item) => item?.component === "Row")
-        .map((item) => item?.id)
-    )
-
-    const grouped = components.some((item) => {
-      if (item?.component !== "Column" || item.id === rootColumn) return false
-      const children = item.children
-      return (
-        Array.isArray(children) &&
-        children.some((id) => rowIds.has(id as string))
-      )
-    })
-    if (grouped) return true
+    const update = record.updateComponents as
+      | { components?: FlatComponent[] }
+      | undefined
+    if (Array.isArray(update?.components)) out.push(...update.components)
   }
-  return false
+  return out
+}
+
+function isAlertsMessage(messages: AgentToRendererMessage[]) {
+  const names = new Set(
+    surfaceComponents(messages).map((item) => item?.component)
+  )
+  return names.has("Icon") && names.has("List")
+}
+
+function isDetailMessage(messages: AgentToRendererMessage[]) {
+  const components = surfaceComponents(messages)
+  const card = components.find((item) => item?.component === "Card")
+  const rootColumn = typeof card?.child === "string" ? card.child : ""
+  const rowIds = new Set(
+    components
+      .filter((item) => item?.component === "Row")
+      .map((item) => item?.id)
+  )
+
+  return components.some((item) => {
+    if (item?.component !== "Column" || item.id === rootColumn) return false
+    const children = item.children
+    return (
+      Array.isArray(children) &&
+      children.some((id) => rowIds.has(id as string))
+    )
+  })
 }
 
 export function A2uiMessages({
@@ -244,7 +346,7 @@ export function A2uiMessages({
     // eslint-disable-next-line react-hooks/refs
     () =>
       new MessageProcessor<ReactCatalogComponent>(
-        [chatCatalog],
+        [chatBasicCatalog, playgroundCatalog],
         (action) => actionRef.current?.(action)
       )
   )
@@ -290,7 +392,7 @@ export function A2uiMessages({
     >
       <div
         className={cn(
-          "a2ui-surface flex flex-col gap-3",
+          "a2ui-surface flex flex-col gap-2",
           isAlertsMessage(messages) && "a2ui-alerts",
           isDetailMessage(messages) && "a2ui-detail"
         )}
@@ -303,3 +405,7 @@ export function A2uiMessages({
     </MarkdownComponentContext.Provider>
   )
 }
+
+
+
+

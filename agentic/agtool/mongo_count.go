@@ -15,9 +15,6 @@ type CountOutput struct {
 }
 
 func (mgo *mongoInstance) countDocuments(ctx context.Context, in CountInput) (*CountOutput, error) {
-	if err := mgo.sess.Valid(in); err != nil {
-		return nil, err
-	}
 	if err := mgo.isAllowedCollection(in.Collection); err != nil {
 		return nil, err
 	}

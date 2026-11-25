@@ -27,6 +27,7 @@
 - qrcode.react（TOTP 绑定二维码）、input-otp（6 位验证码）
 - @a2ui/react + @a2ui/web_core（0.15.0，A2UI v1.0 声明式 Agent UI 渲染）；官方包依赖 zod 3，
   项目主用 zod 4，因此通过 npm 别名 `zod3` 引入 v3 供自定义 A2UI 组件写 schema
+- @fontsource-variable/roboto-flex（A2UI 画布专用字体，与 A2UI Playground 一致；网页其它区域仍用项目等宽字体）
 - 包管理器：`npm`（注意 Windows 下用 `npm.cmd`）
 - AI 助手页按路由懒加载（`React.lazy`），避免 A2UI 依赖进入主包
 
@@ -62,8 +63,9 @@ src/
     tooltip-hint.tsx     # 统一悬浮提示
     web-terminal.tsx     # xterm + WebSocket 虚拟终端
   features/              # 按业务域组织
-    ai-chat/             # AI 助手（SSE 对话流、A2UI 渲染、自定义 Chart 组件）
+    ai-chat/             # AI 助手（SSE 对话流、Basic / Playground 画布）
     ai-chat-model/       # 聊天模型配置（api + types）
+    ai-chat-skill/       # AI 技能 SKILL 配置（api + types）
     auth/                # 旧版登录 API、咚咚扫码登录
     broker/              # 中继节点（列表、详情各 Tab、配置编辑、WebDAV、接口调试）
     buildinfo/           # 编译信息展示（中心端与中继节点复用）
@@ -83,7 +85,7 @@ src/
   pages/                 # 路由页面
     login.tsx            # 扫码 / 账密 + TOTP 登录
     ai-chat.tsx          # AI 助手（实验性，SSE + A2UI）
-    ai-chat-model.tsx    # 聊天模型配置（连接 / 模型列表 / 系统提示词）
+    ai-chat-model.tsx    # 聊天模型配置（连接 / 模型列表 / 系统提示词 / 技能）
     legacy.tsx           # 旧版界面 iframe
     minions.tsx          # 探针节点
     brokers.tsx          # 中继节点列表
@@ -129,7 +131,7 @@ src/
 | `/zip-archives/:name`       | `pages/zip-archive-detail.tsx` | 文件树 + Monaco 预览编辑                                                          |
 | `/reverse-proxies`          | `pages/reverse-proxies.tsx`    | 反向代理表格 CRUD                                                                 |
 | `/configs/oauth`            | `pages/oauth-config.tsx`       | 身份验证（OAuth 登录配置）                                                        |
-| `/configs/ai-chat-model`    | `pages/ai-chat-model.tsx`      | 聊天模型配置：服务地址、API Key、可用模型、系统提示词                             |
+| `/configs/ai-chat-model`    | `pages/ai-chat-model.tsx`      | 聊天模型配置：服务地址、API Key、可用模型、系统提示词、SKILL 技能                  |
 | `/configs/cmdb`             | `pages/cmdb-config.tsx`        | CMDB 服务地址与访问凭证                                                           |
 | `/configs/certificate`      | `pages/certificate.tsx`        | TLS 证书列表 + 新建/编辑 + 解析预览                                               |
 | `/configs/cmdb/browse`      | `pages/cmdb-browse.tsx`        | CMDB 数据浏览（左侧部门树 + 右侧资产分页表格）                                    |
@@ -315,6 +317,10 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
 | GET/POST | `/ai-chat-model`              | 聊天模型配置（`{enabled,base_url,api_key,models,prompt}`），单例 upsert                                                              | `aiChatModelApi.get/update`                        |
 | GET      | `/ai-chat-model/models`       | 启用状态下返回允许使用的模型列表 `{ records: string[] }`                                                                             | `aiChatModelApi.models`                            |
 | POST     | `/ai-chat-model/models`       | body `{base_url,api_key}`，拉取上游模型列表（OpenAI `/models`，返回 `{ data: [{ id, ... }] }`）                                       | `aiChatModelApi.listModels`                        |
+| GET      | `/ai-chat-skills`             | SKILL 技能列表 `{ records: AIChatSkill[] }`                                                                                           | `aiChatSkillApi.list`                              |
+| POST     | `/ai-chat-skill`              | 新建技能（`{enabled,content}`，content 为带 YAML front matter 的 Markdown）                                                           | `aiChatSkillApi.create`                            |
+| PUT      | `/ai-chat-skill`              | 更新技能（`{id,enabled,content}`）                                                                                                    | `aiChatSkillApi.update`                            |
+| DELETE   | `/ai-chat-skill`              | 删除技能（query `id`）                                                                                                                | `aiChatSkillApi.remove`                            |
 | GET      | `/sse/event`                  | SSE 事件流订阅（`Accept: text/event-stream`）                                                                                        | `features/server-events/client.ts`                 |
 | POST     | `/oauth/dong`                 | 扫码 code 登录（`code` + `redirect_uri`）                                                                                            | `oauthApi.dong`                                    |
 | GET/POST | `/cmdb-config`                | CMDB 服务地址与访问凭证（`{enabled,endpoint,key,secret}`），单例 upsert                                                               | `cmdbConfigApi.get/update`                         |
@@ -389,8 +395,13 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
 
 ### AI 助手（AG-UI + A2UI，实验性）
 
-`POST /api/v3/sse/ai-chat/run`（后端 `ssoc-manager/appv3/restapi/ai_chat.go`），前端封装
-`features/ai-chat/api.ts`。协议采用 **AG-UI 1.0 传输 + A2UI 1.0 声明式 UI**：
+`POST /api/v3/sse/ai/run`（后端 `ssoc-manager/appv3/restapi/ai_chat.go`），前端封装
+`features/ai-chat/api.ts`，`/devui/ai-chat` 页面直接使用该接口。协议采用
+**AG-UI 1.0 传输 + A2UI 1.0 声明式 UI**：
+
+系统提示词按「强制 A2UI 规则 → 可用组件清单 → 管理员配置」拼接，组件 Schema 由模型按需查询。每轮正式回复只能通过 A2UI 画布交付；
+若模型只返回文本，后端在结束前将它放入 Basic `Text` 画布。
+每张 Surface 绑定官方 Basic 或 CopilotKit Playground 子集中的一个目录，两者共用同一个工具和事件契约。
 
 - 请求头：`Accept: text/event-stream`、`Content-Type: application/json`，token 放 `Authorization`
   （无 Scheme）。
@@ -417,17 +428,13 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
   | AG-UI 事件 | 关键字段 | 说明 |
   |---|---|---|
   | `RUN_STARTED` | `threadId` / `runId` | 运行开始 |
-  | `TEXT_MESSAGE_START` | `messageId` / `role` | 助手文本开始 |
-  | `TEXT_MESSAGE_CONTENT` | `messageId` / `delta` | 文本增量 |
-  | `TEXT_MESSAGE_END` | `messageId` | 助手文本结束 |
-  | `TOOL_CALL_START` | `toolCallId` / `toolCallName` / `parentMessageId` | 工具调用开始 |
-  | `TOOL_CALL_ARGS` | `toolCallId` / `delta` | 工具参数（JSON 字符串） |
-  | `TOOL_CALL_END` | `toolCallId` | 工具调用结束 |
-  | `TOOL_CALL_RESULT` | `messageId` / `toolCallId` / `content` | 工具结果 |
   | `ACTIVITY_SNAPSHOT` | `messageId` / `activityType` / `content` / `replace` | A2UI 载体 |
-  | `ACTIVITY_DELTA` | `messageId` / `activityType` / `patch` | A2UI 增量更新（`update_surface` / `delete_surface`） |
+  | `ACTIVITY_DELTA` | `messageId` / `activityType` / `patch` | 兼容旧增量事件；当前后端只发送完整快照 |
   | `RUN_FINISHED` | `threadId` / `runId` | 运行结束 |
   | `RUN_ERROR` | `message` / `code?` | 运行错误 |
+
+- 工具调用、参数、结果、推理和原始助手文本只留在 Agent 内部。若 `RUN_ERROR.code` 为
+  `CHAT_ERROR_SURFACE`，后端已发出 Basic 错误画布，前端不重复显示错误提示。
 
 - **A2UI 的官方 AG-UI 绑定**：`ACTIVITY_SNAPSHOT` + `activityType: "a2ui-surface"`，
   操作列表放在 `content.a2ui_operations`，`replace: true`。一条 snapshot 可以带多条 A2UI 消息。
@@ -438,12 +445,18 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
   同理，Go 库的 `FormatString` / `FormatDate` / `FormatNumber` 输出的是
   `{"call": "formatString", "args": {...}}`，前端归一化为 v1.0 的 `{"@call": ...}`；
   不转换会渲染成 `[object Object]`（已用官方 Weather 示例验证）。
+  组件缺少 `id: "root"` 时，若整批组件里恰好只有一个未被任何 `child` / `children`
+  引用的 `Card`，前端会把它的 id 改名为 `root` 再渲染（兼容 `system_network_interfaces`
+  等 payload）；后端仍应直接输出 `root`。
+  如果表单必填校验 `{"condition":{"call":"required"}}` 缺少 v1.0 `required` 函数必需的 `args.value`，
+  会导致整批组件校验失败——surface 已创建但没有
+  任何组件，画布表现为空白。前端 `normalizeMessage` 会按组件自身的 `value` 绑定补上
+  `args.value`（组件没有 `value` 时丢弃该条校验），以兼容后端缺陷。
   与官方基本目录兼容：`Card / Column / Row / Text` 加上模板子节点（`children: {path, componentId}`）、
   `formatString` / `formatDate` 可以渲染官方天气卡片；但业务链路没有天气数据源与对应工具，
-  模型无法自行产出这类画布，需要后端新增工具或通用 `render_*` 白名单。
-  `update_surface` 走 `ACTIVITY_DELTA`，`patch` 为
-  `{op:"add", path:"/a2ui_operations/-", value:<A2UI 消息>}`；前端把 value 追加到对应 UI 块并增量处理。
-  同一个 `messageId` 的 snapshot 再次到达且 `replace=true` 时，前端替换该画布的操作并重建渲染器：
+  模型无法自行产出这类画布，需要后端补充数据工具。
+  创建、更新、删除都走完整的 `ACTIVITY_SNAPSHOT`。同一 run 内同一个 `messageId` 的 snapshot 再次到达时，
+  前端替换该画布的操作并重建渲染器。旧的 `ACTIVITY_DELTA` 仍可将 `/a2ui_operations/-` 的新增操作追加到本轮画布：
 
   ```json
   {
@@ -453,76 +466,77 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
     "replace": true,
     "content": {
       "a2ui_operations": [
-        { "version": "1.0", "createSurface": { "surfaceId": "chart-call_1", "catalogId": "https://ssoc.local/a2ui/catalog/v1" } },
-        { "version": "1.0", "updateComponents": { "surfaceId": "chart-call_1", "components": [/* Chart */] } }
+        { "version": "1.0", "createSurface": { "surfaceId": "chart-call_1", "catalogId": "https://copilotkit.ai/a2ui/catalogs/playground/v1" } },
+        { "version": "1.0", "updateComponents": { "surfaceId": "chart-call_1", "components": [{ "id": "root", "component": "PieChart", "data": [{ "label": "在线", "value": 12 }, { "label": "离线", "value": 3 }] }] } }
       ]
     }
   }
   ```
 
-- **A2UI 目录（catalog）**：前端注册的自定义目录 ID 为
-  `https://ssoc.local/a2ui/catalog/v1`（见 `features/ai-chat/catalog.tsx`），包含官方 v1.0 基础组件
-  （Text / Row / Column / List / Card / Tabs / Modal / Divider / Button / TextField / CheckBox /
-  ChoicePicker / Slider / DateTimeInput / Image / Icon / Video / AudioPlayer）与自定义 `Chart`。
-  `createSurface.catalogId` 必须使用该 ID。
-- 自定义 `Chart` 组件属性（与后端 `RenderChartInput` 对齐）：
-
-  ```json
-  {
-    "id": "root",
-    "component": "Chart",
-    "chart_type": "line | bar | pie | metric_card",
-    "title": "探针在线分布",
-    "x_axis": ["在线", "离线"],
-    "series": [{ "name": "数量", "data": [12, 3] }],
-    "summary": "可选结论"
-  }
-  ```
-
-  `title` / `series[].name` / `series[].data` / `summary` 支持 A2UI 动态绑定（`{"@path": "/xxx"}` 或
-  Go 库输出的 `{"path": "/xxx"}`）。当前后端 `render_chart` 只发 `line/bar/pie`，前端的
-  `metric_card` 保留兼容。
-- **UI 工具与组件**：后端 `agentic/atoui` 提供 `render_chart / render_metrics / render_table /
-  render_detail / render_alerts / render_form / render_confirm / update_surface / delete_surface`。
-  除 `Chart` 是自定义组件外，其余都使用 A2UI 基础组件（Card / Column / Row / List / Text /
-  Divider / Icon / Button / TextField / CheckBox / ChoicePicker / Slider / DateTimeInput），
-  数据通过 `createSurface` 内联的 `components + dataModel` 与动态绑定渲染。
+- **A2UI 目录**：官方 Basic 定义由 SDK 提供；Playground 只注册 `Heading`、`Stat`、`Progress`、
+  `LineChart`、`BarChart`、`PieChart`。后端契约是 `agentic/a2uix/a2uixschema/copilotkit-subset-catalog.json`，
+  前端实现是 `features/ai-chat/playground-catalog.tsx`，只接受已实现的字面量属性。
+  `createSurface.catalogId` 可省略（默认 Basic）；显式目录 ID 必须匹配对应渲染器。
+- **UI 工具与组件**：`get_a2ui_components_schema` 供模型按需查组件定义；`agentic/a2uix/a2uixadk` 的
+  `send_a2ui_json_to_client` 解析 A2UI v1.0 消息，按 Surface 聚合后通过 AG-UI 推送。
+  当前发送工具尚未按 catalog 校验组件属性。
+  Basic 组件可通过 `updateComponents`、`updateDataModel` 与动态绑定渲染。
   `Icon` 在 `features/ai-chat/catalog.tsx` 中被替换为 lucide 实现（info / check / warning /
   error / close / delete 等），避免依赖 Material Icons 字体，并按项目状态色着色。
-- **表单 / 确认动作**：`render_form` / `render_confirm` 的按钮通过 A2UI `action.event` 触发；
-  前端收到 `ActionPayload` 后新开一轮运行，把 `A2UI user action:\n<JSON>` 作为用户消息发送
-  （`name: "a2ui_action_context"`），同时在对话中显示「已提交表单 / 已确认操作 / 已取消操作」。
-  后端 `agAgentMessages` 会把这条用户消息带入模型上下文，由模型根据 `action_name + context` 继续执行。
+- **表单 / 确认动作**：A2UI 基础组件 `Button` 的 `action.event` 会回调前端，前端收到
+  `ActionPayload` 后新开一轮运行，把 `A2UI user action:\n<JSON>` 作为用户消息发送
+  （`name: "a2ui_action_context"`），并在对话中显示「已提交表单 / 已确认操作 / 已取消操作」。
+  当前接口 `ai_chat.go` 没有专门解析
+  `a2ui_action_context`，提交动作会作为普通 user 文本交给模型。
+- **空状态**：不再有后端写死的 `/a2ui-demo` 演示命令；「生成示例仪表盘」按钮与四张建议卡片
+  都只发送一条自然语言描述，由模型用 A2UI 画布回答（与 playground 的「Try one」一致）。
+- **画布按轮隔离**：同一个 `messageId` 只更新当前助手回复的 UI block，新一轮复用 ID 不会覆盖历史画布。
+  替换快照时 `revision + 1`，`A2uiMessages` 重新挂载并重放完整快照；成功轮次将画布摘要作为后续对话历史发送。
 - **滚动**：对话区是页面内唯一的滚动容器（`min-h-0 flex-1 overflow-y-auto`），页面根与
   `AppLayout` 的 `<main>` 都保留 `min-h-0`，避免 flex 子项按内容撑高、导致滚不到底。
   新增内容时若用户仍在底部（距底部 < 80px）自动贴底，向上翻阅历史时不打断；A2UI surface 与
   Markdown 的异步增高由 `ResizeObserver` 兜底补滚，容器设 `overflow-anchor: none` 防止锚定回跳。
-- 前端渲染：`fetch` + `ReadableStream` 解析 SSE，支持「停止生成」（`AbortController`）；助手文本用
-  `react-markdown` 渲染，A2UI surface 由 `@a2ui/react` 的 `A2uiSurface` 渲染；主题变量映射到项目
+- 前端渲染：`fetch` + `ReadableStream` 解析 SSE，支持「停止生成」（`AbortController`）；助手答复仅渲染
+  `@a2ui/react` 的 `A2uiSurface`；主题变量映射到项目
   `--card / --foreground / --primary / --border` 等，明暗切换自动生效。
 - **模型选择**：页面进入时调用 `GET /ai-chat-model/models` 获取允许使用的模型（仅配置启用时返回），
   输入框内左下角的下拉可切换（与主流聊天客户端一致，顶栏不再放模型选择）；选择结果存
   `localStorage` 的 `devui.ai-chat.model`，刷新后保留。
   后端 `AIChatRunAgentInput.model` 为必填，前端始终随请求体顶层 `model` 发送；模型列表为空时
   发送按钮禁用，并在输入框左下角提供「配置模型」入口跳转 `/configs/ai-chat-model`。
-  A2UI 卡片圆角为 `calc(var(--radius) - 2px)`（与项目 `Card` / `Dialog` 的 `rounded-md` 一致），
-  去除组件默认外 margin 与阴影；caption / 链接 / 错误色分别映射到 `--muted-foreground` /
-  `--primary` / `--destructive`；`Chart` 卡片同样使用 `rounded-md` + 边框。
+  A2UI 采用接近 playground 的现代观感：画布字体为 Roboto Flex（`@fontsource-variable/roboto-flex`），
+  外层 `.a2ui-surface` 参考 A2UI Playground：深色下为近黑 `#07080c` + 20px 点阵 + 紫色柔光，
+  浅色下为透明暖白面板；卡片为玻璃质感（中性描边、内高光、hover 微亮），圆角 1.125rem，
+  不再使用橙色渐变描边与顶部高光条；`themeStyle` 中的主题 token（卡片/按钮/输入框圆角与尺寸、
+  caption/链接/错误色）映射到项目 CSS 变量，明暗切换自动生效。按钮/输入框为 10px 圆角，
+  primary 按钮渐变+投影，输入框聚焦有 3px ring；`Chart` 使用同款玻璃卡片。
 - **A2UI 观感细节**（全部在 `index.css` 的 `.a2ui-surface` / `.a2ui-alerts` / `.a2ui-detail` 段落，不改后端组件）：
-  - `caption` 变体原生渲染为 `<em>`，已统一去斜体；卡片首个 Text 作为标题（13px/600）。
+  - `caption` 变体原生渲染为 `<em>`，已统一去斜体；卡片首个 Text 作为标题（17px/600）；
+    h1~h5 有独立字号/字重，正文段间距 0.35em，caption 12px/灰。
   - `render_alerts` 生成的列表按「同一 `createSurface` 内同时出现 `Icon` 与 `List`」识别，
-    渲染器给该块追加 `a2ui-alerts` 类：图标为 28px 淡色圆底、标题与时间同排（时间右对齐、
-    等宽数字）、描述另起一行，条目间 1px 分隔线，摘要上方带一条分隔线。
+    渲染器给该块追加 `a2ui-alerts` 类：图标为 28px 状态色圆底、标题（13.5px/600）与时间同排
+    （时间右对齐、等宽数字）、描述另起一行，条目间 1px 分隔线且 hover 有底色，摘要上方带分隔线。
   - `render_detail` 按「卡片列下存在嵌套 Column，且该 Column 直接包含 Row」识别，追加
-    `a2ui-detail` 类：标签固定 7rem（caption、灰色）、值 13px，行内 5px 上下内边距 + 行间
-    1px 分隔线，分组标题 11px/600 灰色，分组间 Divider 间距 0.25rem，标题下方与摘要上方
-    各一条分隔线。单分组（无 Divider）同样命中。
-  - `render_table`（卡片列里同时有表头 Row 与 List）用结构选择器做紧凑表格：表头 10.5px/500、
-    正文 11px、行内上下 2px、行间 1px 分隔线、单元格最多两行（`-webkit-line-clamp: 2`）、
-    卡片内边距 0.75rem/0.875rem、列间距 0.5rem，整体高度约为默认排版的一半。
-  - `Chart` 柱状图柱子为直角（不加 `rx`），分组宽度 0.62；Y 轴刻度用 `niceScale()` 取整
-    （例如 5,475 对应 0/2,000/4,000/6,000），避免 12.5 这类小数刻度与柱子只占半屏。
-- 兼容：前端同时接受旧式 `CUSTOM`（`name: "a2ui"`，`value` 为单条 A2UI 消息）作为降级通道。
+    `a2ui-detail` 类：标签固定 7rem（11px/600、字距 0.05em、灰色）、值 13px，行内 7px 上下内边距 +
+    hover 底色 + 行间 1px 分隔线，分组间 Divider 间距 0.375rem。
+  - `render_table`（卡片列里同时有表头 Row 与 List）用结构选择器做紧凑表格：表头 11px/600 灰色
+    带字距、正文 12px/1.45、表头与行内左右 10px、行间 1px 分隔线、斑马纹与 hover 底色、
+    单元格最多两行（`-webkit-line-clamp: 2`）、卡片内边距 1rem/1.125rem；单元格统一
+    `flex: 1 1 0` 等宽（后端不一定给 `weight`，如 `system_network_interfaces`），保证表头与数据列对齐。
+  - `Tabs` 为下划线选项卡（底部 1px 分隔线 + 激活项 2px `--primary` 下划线），不再用分段胶囊。
+  - `Chart` 视觉（`chart-view.tsx` + `index.css` 的 `.a2ui-chart-*` / `.a2ui-metric`）：
+    紫/青配色（`#8b5cf6 / #06b6d4 / #10b981 / #f59e0b / #ec4899 / #3b82f6`）；折线为平滑曲线 +
+    轻投影，单序列带渐变面积；柱状图顶部圆角 + 渐变 + hover 分组底色；Y 轴用 `niceBounds()`
+    按数据区间取整（不从 0 开始，避免曲线挤在顶部），柱状图仍从 0 起；网格为 3/6 虚线，
+    悬浮提示为毛玻璃卡片；`metric_card` 为大号渐变数字卡片；饼图居中显示总计，图例去掉进度条。
+  - 暗色卡片使用 `rgb(255 255 255 / 0.075)` 描边 + 3.5% 白底，避免纯黑卡片与橙色描边过重。
+- **CopilotKit 评估结论（2026-11-20，已放弃）**：`@copilotkit/react-core@1.85` 的 `standardUI`
+  确实包含 Card/Chart/Table/Tabs/表单等 shadcn 风格组件，观感更接近官方 playground；但
+  `selfManagedAgents`（前端直连自建 AG-UI Agent）属于 **Enterprise Intelligence 付费层**，
+  生产需要 `publicLicenseKey`。本地用 mock AG-UI 流做冒烟测试时，assistant 文本里的
+  ` ```a2ui ` fence 被解析但 surface 未渲染（普通 Markdown 正常）。因此已回滚到
+  `@a2ui/react` + 本文件描述的主题层，`pages/ai-chat.tsx` 与 `ai.go` 也恢复为自定义 A2UI
+  工具链路；不要再次引入 CopilotKit 于该页面。
 
 ### 关键字段
 
@@ -640,14 +654,24 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
     - 点击编辑时，三个端点为空会自动填充咚咚默认端点（login / token / userinfo）；
       回调地址为空时自动填充 `window.location.origin`；首次配置（尚无已保存配置）进入编辑时，启用开关默认打开。
 - `AIChatModel`（聊天模型配置）：
-  `id / enabled / base_url / api_key / models / prompt / created_at / updated_at`
+  `id / enabled / base_url / api_key / max_step / models / instruction / created_at / updated_at`
     - 单例配置，`GET /ai-chat-model` 未配置时返回 `null`，`POST` 走 upsert。
     - 页面位于「配置管理 → 聊天模型」；`base_url` 填到版本前缀（例如 `/v1`），`api_key` 必填且只读时掩码。
     - `models` 最多 1000 个、去重、每项非空；页面要求至少 1 个模型才能保存。
-    - `prompt` 为默认系统提示词，最长 10000 字，留空使用系统内置提示词；首次配置进入编辑时启用开关默认打开。
-      只读状态下使用 `react-markdown` + `remark-gfm` 按 Markdown 渲染（`.markdown-body`，最大高度 24rem 可滚动）。
+    - `instruction` 为默认系统提示词（原 `prompt` 字段），最长 10000 字，留空使用系统内置提示词；
+      首次配置进入编辑时启用开关默认打开。只读状态下使用 `react-markdown` + `remark-gfm` 按 Markdown
+      渲染（`.markdown-body`，最大高度 24rem 可滚动）。
     - 「获取上游模型」调用 `POST /ai-chat-model/models`（body `{base_url,api_key}`），前端按 OpenAI `/models` 的
       `{ data: [{ id, ... }] }` 解析。
+    - 上游模型面板支持切换排序（名称升序 / 名称降序 / 上游顺序，默认名称升序，使用
+      `localeCompare(..., { numeric: true })` 自然排序）；已添加的模型只置灰禁用，不再追加「已添加」文字。
+- `AIChatSkill`（SKILL 技能）：
+  `id / enabled / front_matter{name,description} / content / created_by / updated_by / created_at / updated_at`
+    - `content` 为带 YAML front matter 的 Markdown，必须以 `---` 开头并包含 `name`、`description`；
+      后端 `skillback.ParseMD` 解析 front matter，`enabled=true` 的技能会挂载到 AI 助手。
+    - 页面「技能（SKILL）」小节位于系统提示词下方，支持列表、新增、编辑、启停与删除；
+      编辑弹窗提供模板、字符计数与前端基础校验（front matter 格式）。
+    - 列表按启用状态优先、名称升序排列；删除使用确认对话框。
 - `CMDBConfig`：`endpoint / enabled / key / secret / created_at / updated_at`
     - 用于管理中心端读取 CMDB 资产数据；`endpoint`、`key`、`secret` 均为必填，`endpoint` 必须是 HTTP/HTTPS 地址。
     - 只读状态下 `secret` 默认掩码显示，可按需切换明文。
@@ -700,6 +724,12 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
 - `is_directory=true` 的节点 **没有内容**，前端预览时直接显示目录占位， **不发起 `GET /zip-file/content`**（否则触发 GridFS
   "file not found"）。
 - `GET /reverse-proxy` 在后端被错误地绑定到 `creator`（创建）处理，前端未调用该接口；如需单个详情请先与后端确认。
+
+#### AI 对话
+
+- `AIChatModel.Instruction`（页面「系统提示词」）追加在 A2UI 规则和组件清单之后。
+- `AIChatModel.MaxStep` 由 `llm.IfMaxStep(40)` 使用；`request.AIChatModelUpsert` 没有 `max_step` 字段，页面无法配置。
+- A2UI 表单和确认动作仍以普通用户消息交给模型，不是后端业务动作调用。
 
 ## 8. 目录树 / 文件预览逻辑
 
@@ -854,7 +884,7 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
 - 删除归档、删除目录两个功能仍依赖后端修复。
 - AI 助手（`/ai-chat`）前端已按 AG-UI 1.0 + A2UI 1.0（`ACTIVITY_SNAPSHOT` / `a2ui-surface`）
   协议实现；作为实验功能默认关闭，需在个人中心开启后从 Sidebar「实验功能」进入。
-  后端 `ai_chat.go` 仓库内版本仍是写死提问、`agent.Generate`、图表只打印，未对接前页面不会有真实回复。
+  A2UI 画布由 `appv3/restapi/ai_chat.go`（`POST /sse/ai/run`）的 `send_a2ui_json_to_client` 返回。
 
 ---
 

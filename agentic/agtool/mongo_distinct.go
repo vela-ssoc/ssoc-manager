@@ -16,9 +16,6 @@ type DistinctOutput struct {
 }
 
 func (mgo *mongoInstance) distinct(ctx context.Context, in DistinctInput) (*DistinctOutput, error) {
-	if err := mgo.sess.Valid(in); err != nil {
-		return nil, err
-	}
 	if err := mgo.isAllowedCollection(in.Collection); err != nil {
 		return nil, err
 	}

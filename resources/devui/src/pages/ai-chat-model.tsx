@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import {
@@ -14,6 +14,8 @@ import {
   RefreshCw,
   Save,
   Server,
+  Trash2,
+  Wand2,
   X,
 } from "lucide-react"
 import { z } from "zod"
@@ -28,18 +30,35 @@ import {
 import { InfoTooltip } from "@/components/info-tooltip"
 import { TooltipHint } from "@/components/tooltip-hint"
 import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { formatDateTime } from "@/lib/format"
 import { toast } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { aiChatModelApi } from "@/features/ai-chat-model/api"
+import { aiChatSkillApi } from "@/features/ai-chat-skill/api"
 import type {
   AIChatModelConfig,
   AIChatModelForm,
 } from "@/features/ai-chat-model/types"
+import type { AIChatSkill } from "@/features/ai-chat-skill/types"
 
 const schema = z.object({
   base_url: z
@@ -51,7 +70,7 @@ const schema = z.object({
       "请输入有效的 HTTP/HTTPS 地址"
     ),
   api_key: z.string().trim().min(1, "API Key 不能为空"),
-  prompt: z.string().max(10000, "系统提示词不能超过 10000 字"),
+  instruction: z.string().max(10000, "系统提示词不能超过 10000 字"),
 })
 
 function emptyForm(): AIChatModelForm {
@@ -60,7 +79,7 @@ function emptyForm(): AIChatModelForm {
     base_url: "",
     api_key: "",
     models: [],
-    prompt: "",
+    instruction: "",
   }
 }
 
@@ -71,7 +90,7 @@ function toForm(config: AIChatModelConfig | null): AIChatModelForm {
     base_url: config.base_url ?? "",
     api_key: config.api_key ?? "",
     models: [...(config.models ?? [])],
-    prompt: config.prompt ?? "",
+    instruction: config.instruction ?? "",
   }
 }
 
@@ -84,6 +103,52 @@ function collectErrors(error: z.ZodError) {
   return next
 }
 
+const SKILL_TEMPLATE = `---
+name: 技能名称
+description: 一句话说明该技能做什么
+---
+
+## 使用场景
+
+描述何时使用该技能。
+
+## 执行步骤
+
+1. 第一步
+2. 第二步
+`
+
+function validateSkillContent(content: string) {
+  const text = content.trim()
+  if (!text) return "SKILL 内容不能为空"
+  if (!text.startsWith("---")) {
+    return "SKILL 内容必须以 YAML front matter（---）开头"
+  }
+  const end = text.indexOf("\n---", 3)
+  if (end < 0) return "front matter 缺少结束的 ---"
+  const front = text.slice(3, end)
+  if (!/^name:\s*\S+/m.test(front)) {
+    return "front matter 必须包含 name"
+  }
+  if (!/^description:\s*\S+/m.test(front)) {
+    return "front matter 必须包含 description"
+  }
+  if (!text.slice(end + 4).trim()) return "front matter 之后需要填写技能内容"
+  return ""
+}
+
+type UpstreamSort = "upstream" | "name-asc" | "name-desc"
+
+const UPSTREAM_SORT_OPTIONS: { value: UpstreamSort; label: string }[] = [
+  { value: "name-asc", label: "名称升序" },
+  { value: "name-desc", label: "名称降序" },
+  { value: "upstream", label: "上游顺序" },
+]
+
+function compareModel(a: string, b: string) {
+  return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })
+}
+
 export function AIChatModelPage() {
   const [config, setConfig] = useState<AIChatModelConfig | null>(null)
   const [form, setForm] = useState<AIChatModelForm>(emptyForm)
@@ -94,7 +159,29 @@ export function AIChatModelPage() {
   const [showKey, setShowKey] = useState(false)
   const [modelInput, setModelInput] = useState("")
   const [upstream, setUpstream] = useState<string[]>([])
+  const [upstreamSort, setUpstreamSort] = useState<UpstreamSort>("name-asc")
   const [fetchingModels, setFetchingModels] = useState(false)
+  const [skills, setSkills] = useState<AIChatSkill[]>([])
+  const [skillsLoading, setSkillsLoading] = useState(true)
+  const [skillOpen, setSkillOpen] = useState(false)
+  const [skillEditing, setSkillEditing] = useState<AIChatSkill | null>(null)
+  const [skillEnabled, setSkillEnabled] = useState(true)
+  const [skillContent, setSkillContent] = useState("")
+  const [skillError, setSkillError] = useState("")
+  const [skillSaving, setSkillSaving] = useState(false)
+  const [skillDelete, setSkillDelete] = useState<AIChatSkill | null>(null)
+  const [skillDeleting, setSkillDeleting] = useState(false)
+
+  const sortedUpstream = useMemo(() => {
+    if (upstreamSort === "upstream") return upstream
+    const list = [...upstream]
+    list.sort(
+      upstreamSort === "name-asc"
+        ? compareModel
+        : (a, b) => compareModel(b, a)
+    )
+    return list
+  }, [upstream, upstreamSort])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -113,6 +200,37 @@ export function AIChatModelPage() {
     void load()
   }, [load])
 
+  const loadSkills = useCallback(async () => {
+    setSkillsLoading(true)
+    try {
+      const data = await aiChatSkillApi.list()
+      setSkills(data.records ?? [])
+    } catch (err) {
+      setSkills([])
+      toast.error(
+        err instanceof Error ? err.message : "加载技能列表失败"
+      )
+    } finally {
+      setSkillsLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadSkills()
+  }, [loadSkills])
+
+  const sortedSkills = useMemo(
+    () =>
+      [...skills].sort((a, b) => {
+        if (a.enabled !== b.enabled) return a.enabled ? -1 : 1
+        return (a.front_matter?.name ?? "").localeCompare(
+          b.front_matter?.name ?? "",
+          "zh-CN"
+        )
+      }),
+    [skills]
+  )
+
   const update = (patch: Partial<AIChatModelForm>) =>
     setForm((prev) => ({ ...prev, ...patch }))
 
@@ -130,6 +248,7 @@ export function AIChatModelPage() {
     setShowKey(false)
     setModelInput("")
     setUpstream([])
+    setUpstreamSort("name-asc")
     setEditing(true)
   }
 
@@ -139,6 +258,7 @@ export function AIChatModelPage() {
     setShowKey(false)
     setModelInput("")
     setUpstream([])
+    setUpstreamSort("name-asc")
     setEditing(false)
   }
 
@@ -178,7 +298,7 @@ export function AIChatModelPage() {
       )
       const ids = Array.from(
         new Set((data.data ?? []).map((item) => item.id).filter(Boolean))
-      ).sort((a, b) => a.localeCompare(b))
+      )
       setUpstream(ids)
       if (!ids.length) {
         toast.error("上游没有返回可用的模型")
@@ -218,7 +338,7 @@ export function AIChatModelPage() {
         base_url: parsed.data.base_url,
         api_key: parsed.data.api_key,
         models,
-        prompt: form.prompt,
+        instruction: form.instruction,
       })
       toast.success("聊天模型配置已保存")
       setShowKey(false)
@@ -229,6 +349,66 @@ export function AIChatModelPage() {
       toast.error(err instanceof Error ? err.message : "保存聊天模型配置失败")
     } finally {
       setSaving(false)
+    }
+  }
+
+  const openCreateSkill = () => {
+    setSkillEditing(null)
+    setSkillEnabled(true)
+    setSkillContent(SKILL_TEMPLATE)
+    setSkillError("")
+    setSkillOpen(true)
+  }
+
+  const openEditSkill = (skill: AIChatSkill) => {
+    setSkillEditing(skill)
+    setSkillEnabled(skill.enabled)
+    setSkillContent(skill.content ?? "")
+    setSkillError("")
+    setSkillOpen(true)
+  }
+
+  const saveSkill = async () => {
+    const error = validateSkillContent(skillContent)
+    if (error) {
+      setSkillError(error)
+      return
+    }
+
+    setSkillSaving(true)
+    try {
+      const payload = { enabled: skillEnabled, content: skillContent }
+      if (skillEditing) {
+        await aiChatSkillApi.update(skillEditing.id, payload)
+      } else {
+        await aiChatSkillApi.create(payload)
+      }
+      toast.success(skillEditing ? "技能已更新" : "技能已创建")
+      setSkillOpen(false)
+      await loadSkills()
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "保存技能失败"
+      )
+    } finally {
+      setSkillSaving(false)
+    }
+  }
+
+  const deleteSkill = async () => {
+    if (!skillDelete) return
+    setSkillDeleting(true)
+    try {
+      await aiChatSkillApi.remove(skillDelete.id)
+      toast.success("技能已删除")
+      setSkillDelete(null)
+      await loadSkills()
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "删除技能失败"
+      )
+    } finally {
+      setSkillDeleting(false)
     }
   }
 
@@ -539,20 +719,47 @@ export function AIChatModelPage() {
 
                   {upstream.length > 0 && (
                     <div className="grid gap-2 rounded-md border bg-muted/20 p-3">
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs font-medium">
                           上游可用模型（{upstream.length}）
                         </span>
-                        <button
-                          type="button"
-                          className="text-muted-foreground hover:text-foreground text-[11px]"
-                          onClick={() => setUpstream([])}
-                        >
-                          关闭
-                        </button>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Select
+                            value={upstreamSort}
+                            onValueChange={(value) =>
+                              setUpstreamSort(value as UpstreamSort)
+                            }
+                          >
+                            <SelectTrigger
+                              size="sm"
+                              className="text-muted-foreground hover:bg-accent/60 data-[size=sm]:h-6 h-6 gap-1 border-0 bg-transparent px-1.5 text-[11px] shadow-none focus-visible:ring-1 [&_svg]:size-3"
+                              aria-label="上游模型排序方式"
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent align="end" className="min-w-28">
+                              {UPSTREAM_SORT_OPTIONS.map((option) => (
+                                <SelectItem
+                                  key={option.value}
+                                  value={option.value}
+                                  className="text-xs"
+                                >
+                                  {option.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <button
+                            type="button"
+                            className="text-muted-foreground hover:text-foreground px-1 text-[11px]"
+                            onClick={() => setUpstream([])}
+                          >
+                            关闭
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
-                        {upstream.map((model) => {
+                      <div className="flex max-h-40 flex-wrap content-start gap-1.5 overflow-y-auto">
+                        {sortedUpstream.map((model) => {
                           const added = form.models.includes(model)
                           return (
                             <button
@@ -562,15 +769,12 @@ export function AIChatModelPage() {
                               className={cn(
                                 "rounded-md border px-2 py-1 font-mono text-[11px] transition-colors",
                                 added
-                                  ? "bg-muted/40 text-muted-foreground cursor-default opacity-60"
+                                  ? "bg-muted/40 text-muted-foreground cursor-default opacity-50"
                                   : "hover:border-primary/40 hover:bg-primary/5"
                               )}
                               onClick={() => addModel(model)}
                             >
                               {model}
-                              {added && (
-                                <span className="ml-1 font-sans">已添加</span>
-                              )}
                             </button>
                           )
                         })}
@@ -611,28 +815,28 @@ export function AIChatModelPage() {
               {editing ? (
                 <div className="grid gap-1.5 p-4">
                   <Textarea
-                    value={form.prompt}
+                    value={form.instruction}
                     maxLength={10000}
                     rows={6}
                     placeholder="留空则使用系统内置提示词"
                     className="resize-y"
                     onChange={(event) => {
-                      update({ prompt: event.target.value })
-                      clearError("prompt")
+                      update({ instruction: event.target.value })
+                      clearError("instruction")
                     }}
                   />
                   <div className="text-muted-foreground flex items-center justify-between gap-2 text-[11px]">
                     <span>留空则使用系统内置提示词</span>
                     <span className="tabular-nums">
-                      {form.prompt.length}/10000
+                      {form.instruction.length}/10000
                     </span>
                   </div>
-                  <ConfigFieldError message={errors.prompt} />
+                  <ConfigFieldError message={errors.instruction} />
                 </div>
-              ) : config?.prompt ? (
+              ) : config?.instruction ? (
                 <div className="markdown-body max-h-96 overflow-y-auto p-4">
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                    {config.prompt}
+                    {config.instruction}
                   </ReactMarkdown>
                 </div>
               ) : (
@@ -643,6 +847,91 @@ export function AIChatModelPage() {
                       未配置，使用系统内置提示词
                     </span>
                   </div>
+                </div>
+              )}
+            </ConfigSection>
+
+            <ConfigSection
+              icon={Wand2}
+              title="技能（SKILL）"
+              description="为 AI 助手挂载可复用的 SKILL.md 指令"
+              actions={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={openCreateSkill}
+                >
+                  <Plus /> 新增技能
+                </Button>
+              }
+            >
+              {skillsLoading ? (
+                <div className="text-muted-foreground flex items-center justify-center gap-2 p-6 text-xs">
+                  <Loader2 className="size-3.5 animate-spin" />
+                  加载中…
+                </div>
+              ) : sortedSkills.length === 0 ? (
+                <div className="p-4">
+                  <div className="flex flex-col items-center gap-2 rounded-md border border-dashed px-4 py-6 text-center">
+                    <Wand2 className="text-muted-foreground size-5 opacity-60" />
+                    <span className="text-muted-foreground text-xs">
+                      暂无技能
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="divide-y">
+                  {sortedSkills.map((skill) => (
+                    <div
+                      key={skill.id}
+                      className="flex items-start gap-3 px-4 py-3"
+                    >
+                      <span className="bg-primary/10 text-primary flex size-8 shrink-0 items-center justify-center rounded-md">
+                        <Wand2 className="size-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="truncate text-sm font-medium">
+                            {skill.front_matter?.name || "未命名技能"}
+                          </span>
+                          <ConfigStatusPill
+                            state={skill.enabled ? "enabled" : "disabled"}
+                          />
+                        </div>
+                        <p className="text-muted-foreground mt-0.5 line-clamp-2 text-xs">
+                          {skill.front_matter?.description || "无描述"}
+                        </p>
+                        {skill.updated_at && (
+                          <div className="text-muted-foreground mt-1 text-[11px]">
+                            更新于 {formatDateTime(skill.updated_at)}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-7"
+                          aria-label="编辑技能"
+                          onClick={() => openEditSkill(skill)}
+                        >
+                          <Pencil />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="text-muted-foreground hover:text-destructive size-7"
+                          aria-label="删除技能"
+                          onClick={() => setSkillDelete(skill)}
+                        >
+                          <Trash2 />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </ConfigSection>
@@ -667,6 +956,125 @@ export function AIChatModelPage() {
           </div>
         )}
       </div>
+
+      <Dialog open={skillOpen} onOpenChange={setSkillOpen}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{skillEditing ? "编辑技能" : "新增技能"}</DialogTitle>
+            <DialogDescription>
+              SKILL 使用 Markdown + YAML front matter，名称与描述会作为技能索引提供给 AI。
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid gap-3">
+            <div className="flex items-center justify-between gap-3 rounded-md border px-3 py-2.5">
+              <div className="min-w-0">
+                <div className="text-sm font-medium">启用技能</div>
+                <p className="text-muted-foreground mt-0.5 text-xs">
+                  停用后不会挂载到 AI 助手
+                </p>
+              </div>
+              <Switch
+                checked={skillEnabled}
+                label="启用技能"
+                onCheckedChange={setSkillEnabled}
+              />
+            </div>
+
+            <div className="grid gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="ai-skill-content">SKILL 内容</Label>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="text-muted-foreground h-6 text-[11px]"
+                  onClick={() => {
+                    setSkillContent(SKILL_TEMPLATE)
+                    setSkillError("")
+                  }}
+                >
+                  <Wand2 /> 插入模板
+                </Button>
+              </div>
+              <Textarea
+                id="ai-skill-content"
+                value={skillContent}
+                rows={16}
+                maxLength={100000}
+                spellCheck={false}
+                placeholder="---\nname: 技能名称\ndescription: 一句话说明\n---\n\n## 使用场景\n..."
+                className="resize-y font-mono text-xs leading-relaxed"
+                onChange={(event) => {
+                  setSkillContent(event.target.value)
+                  setSkillError("")
+                }}
+              />
+              <div className="text-muted-foreground flex items-center justify-between gap-2 text-[11px]">
+                <span>必须以 --- 开头，并包含 name 与 description</span>
+                <span className="tabular-nums">
+                  {skillContent.length}/100000
+                </span>
+              </div>
+              <ConfigFieldError message={skillError} />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={skillSaving}
+              onClick={() => setSkillOpen(false)}
+            >
+              取消
+            </Button>
+            <Button
+              type="button"
+              disabled={skillSaving}
+              onClick={() => void saveSkill()}
+            >
+              {skillSaving ? "保存中…" : "保存"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(skillDelete)}
+        onOpenChange={(open) => {
+          if (!open) setSkillDelete(null)
+        }}
+      >
+        <DialogContent showCloseButton={false} className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>删除技能</DialogTitle>
+            <DialogDescription>
+              将删除技能「{skillDelete?.front_matter?.name || "未命名技能"}
+              」，删除后不可恢复。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={skillDeleting}
+              onClick={() => setSkillDelete(null)}
+            >
+              取消
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={skillDeleting}
+              onClick={() => void deleteSkill()}
+            >
+              {skillDeleting ? "删除中…" : "删除"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
+

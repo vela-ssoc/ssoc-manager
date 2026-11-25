@@ -37,12 +37,12 @@ func (acm *AIChatModel) Upsert(ctx context.Context, param request.AIChatModelUps
 	coll := mdb.AIChatModel()
 
 	mod := &model.AIChatModel{
-		Enabled:   param.Enabled,
-		BaseURL:   param.BaseURL,
-		APIKey:    param.APIKey,
-		Models:    param.Models,
-		Prompt:    param.Prompt,
-		UpdatedAt: now,
+		Enabled:     param.Enabled,
+		BaseURL:     param.BaseURL,
+		APIKey:      param.APIKey,
+		Models:      param.Models,
+		Instruction: param.Instruction,
+		UpdatedAt:   now,
 	}
 	update := bson.M{"$set": mod, "$setOnInsert": bson.M{"created_at": now}}
 	opts := options.UpdateOne().SetUpsert(true)

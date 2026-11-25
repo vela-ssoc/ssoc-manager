@@ -1,6 +1,6 @@
 import { getToken } from "@/lib/http"
 
-const CHAT_PATH = "/api/v3/sse/ai-chat/run"
+const CHAT_PATH = "/api/v3/sse/ai/run"
 
 export interface AgUiMessage {
   id: string

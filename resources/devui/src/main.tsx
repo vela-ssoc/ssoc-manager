@@ -7,6 +7,7 @@ import { AppToaster } from "@/components/app-toaster"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ThemeProvider } from "@/providers/theme-provider"
 
+import "@fontsource-variable/roboto-flex"
 import "./index.css"
 
 createRoot(document.getElementById("root")!).render(
@@ -21,3 +22,4 @@ createRoot(document.getElementById("root")!).render(
     </ThemeProvider>
   </StrictMode>
 )
+

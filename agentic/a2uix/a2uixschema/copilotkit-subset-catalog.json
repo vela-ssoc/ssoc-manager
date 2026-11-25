@@ -1,0 +1,242 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "protocolVersion": "1.0",
+  "catalogId": "https://copilotkit.ai/a2ui/catalogs/playground/v1",
+  "title": "SSOC subset of the A2UI Playground catalog",
+  "components": {
+    "Heading": {
+      "type": "object",
+      "description": "Surface title with optional eyebrow and subtitle. Start most surfaces with one.",
+      "properties": {
+        "component": {
+          "const": "Heading"
+        },
+        "text": {
+          "type": "string"
+        },
+        "eyebrow": {
+          "type": "string"
+        },
+        "subtitle": {
+          "type": "string"
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "1",
+            "2",
+            "3"
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "text"
+      ]
+    },
+    "Stat": {
+      "type": "object",
+      "description": "One numeric KPI: label, short value (number or <10 chars like '$84k'), optional delta (e.g. '+4.2%'), caption. Not for sentences.",
+      "properties": {
+        "component": {
+          "const": "Stat"
+        },
+        "label": {
+          "type": "string"
+        },
+        "value": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "delta": {
+          "type": "string"
+        },
+        "caption": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "component",
+        "label",
+        "value"
+      ]
+    },
+    "Progress": {
+      "type": "object",
+      "description": "Labelled progress bar, value 0-100: goals, budgets used, completion, coverage.",
+      "properties": {
+        "component": {
+          "const": "Progress"
+        },
+        "value": {
+          "type": "number"
+        },
+        "label": {
+          "type": "string"
+        },
+        "caption": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "component",
+        "value"
+      ]
+    },
+    "LineChart": {
+      "type": "object",
+      "description": "Trend over ordered x. data [{x,y,series?}]; one line per series.",
+      "properties": {
+        "component": {
+          "const": "LineChart"
+        },
+        "title": {
+          "type": "string"
+        },
+        "subtitle": {
+          "type": "string"
+        },
+        "data": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "y": {
+                "type": "number"
+              },
+              "series": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "component",
+        "data"
+      ]
+    },
+    "BarChart": {
+      "type": "object",
+      "description": "Compare categories. data [{x,y,series?}]; series grouped side by side, or stacked:true. horizontal for long labels.",
+      "properties": {
+        "component": {
+          "const": "BarChart"
+        },
+        "title": {
+          "type": "string"
+        },
+        "subtitle": {
+          "type": "string"
+        },
+        "data": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "y": {
+                "type": "number"
+              },
+              "series": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "component",
+        "data"
+      ]
+    },
+    "PieChart": {
+      "type": "object",
+      "description": "Part-to-whole. data [{label,value}]; donut:true for a ring with center total.",
+      "properties": {
+        "component": {
+          "const": "PieChart"
+        },
+        "title": {
+          "type": "string"
+        },
+        "subtitle": {
+          "type": "string"
+        },
+        "data": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "value": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "label",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "component",
+        "data"
+      ]
+    }
+  },
+  "$defs": {
+    "anyComponent": {
+      "oneOf": [
+        {
+          "$ref": "#/components/Heading"
+        },
+        {
+          "$ref": "#/components/Stat"
+        },
+        {
+          "$ref": "#/components/Progress"
+        },
+        {
+          "$ref": "#/components/LineChart"
+        },
+        {
+          "$ref": "#/components/BarChart"
+        },
+        {
+          "$ref": "#/components/PieChart"
+        }
+      ]
+    },
+    "anyFunction": {
+      "not": {}
+    }
+  }
+}

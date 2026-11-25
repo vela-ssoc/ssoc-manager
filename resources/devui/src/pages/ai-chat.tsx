@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import ReactMarkdown from "react-markdown"
-import remarkGfm from "remark-gfm"
 import type { ActionPayload } from "@a2ui/web_core"
+import type { AgentToRendererMessage } from "@a2ui/web_core/v1_0"
 import {
   ArrowUp,
   Loader2,
@@ -25,13 +24,10 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/lib/toast"
 import { streamAgent } from "@/features/ai-chat/api"
+import type { AgUiEvent, AgUiMessage } from "@/features/ai-chat/api"
 import { A2uiMessages } from "@/features/ai-chat/a2ui-renderer"
-import { ToolCallView } from "@/features/ai-chat/tool-call"
 import { aiChatModelApi } from "@/features/ai-chat-model/api"
-import type { AgUiMessage } from "@/features/ai-chat/api"
 import type {
-  ChatToolBlock,
-  ChatToolCall,
   ChatTurn,
   ChatUIBlock,
 } from "@/features/ai-chat/types"
@@ -39,10 +35,10 @@ import type {
 const MODEL_STORAGE_KEY = "devui.ai-chat.model"
 
 const SUGGESTIONS = [
-  "统计当前探针节点的在线 / 离线分布，用饼图展示",
-  "按中继节点统计在线探针数量，用柱状图展示",
-  "统计探针版本分布情况",
-  "最近 7 天探针上线趋势",
+  "生成一个 SOC 运营概览仪表盘",
+  "用柱状图展示近 7 天告警趋势",
+  "做一个探针在线率的指标卡片",
+  "创建一个安全事件详情页",
 ]
 
 function newID() {
@@ -62,49 +58,64 @@ function readStoredModel() {
 
 function historyMessages(turns: ChatTurn[]): AgUiMessage[] {
   return turns
-    .filter((turn) => turn.role === "user" || turn.content.trim() !== "")
+    .filter(
+      (turn) =>
+        turn.role === "user" || (turn.status === "done" && Boolean(turn.wire))
+    )
     .map((turn) => ({
       id: turn.id,
       role: turn.role,
-      content:
-        turn.role === "user" ? (turn.wire ?? turn.content) : turn.content,
+      content: turn.wire ?? turn.content,
     }))
 }
 
-function parseToolError(content: string) {
-  try {
-    const value = JSON.parse(content) as { error?: unknown }
-    return typeof value.error === "string" && value.error ? value.error : null
-  } catch {
-    return null
-  }
-}
-
-function failRunningTools(turn: ChatTurn, message: string): ChatTurn {
-  return {
-    ...turn,
-    blocks: turn.blocks.map((block) => {
-      if (block.kind === "tool" && block.toolCall.status === "running") {
-        return {
-          ...block,
-          toolCall: { ...block.toolCall, status: "error", error: message },
-        }
-      }
-      return block
-    }),
-  }
-}
-
 function missingModelHint() {
-  return "未配置可用模型，请先在「配置管理 → 聊天模型」中配置并启用"
+  return "未配置可用模型，请在「配置管理 → 聊天模型」中完成配置。"
 }
 
-function actionLabel(action: ActionPayload) {
-  const confirmed = action.context?.confirmed
-  if (typeof confirmed === "boolean") {
-    return confirmed ? "已确认操作" : "已取消操作"
+function rememberSurfaces(ops: AgentToRendererMessage[], history: Map<string, string>) {
+  for (const op of ops) {
+    if (!op || typeof op !== "object") continue
+    if ("deleteSurface" in op && op.deleteSurface?.surfaceId) {
+      const id = op.deleteSurface.surfaceId
+      history.set(id, `已关闭画布 ${id}`)
+      continue
+    }
+    const body = "updateComponents" in op ? op.updateComponents :
+      "createSurface" in op ? op.createSurface :
+        "updateDataModel" in op ? op.updateDataModel : undefined
+    if (!body?.surfaceId) continue
+    const id = body.surfaceId
+    const components = "components" in body && Array.isArray(body.components) ? body.components : []
+    const labels = components.flatMap((component) => {
+      if (!component || typeof component !== "object") return []
+      if ("text" in component && typeof component.text === "string") return [component.text]
+      if ("title" in component && typeof component.title === "string") return [component.title]
+      return []
+    }).slice(0, 8).join("\n").slice(0, 2000)
+    if (labels || !history.has(id)) history.set(id, labels ? `画布 ${id}：\n${labels}` : `画布 ${id}`)
   }
-  return "已提交表单"
+}
+
+function actionValue(value: unknown): string {
+  if (value === null || value === undefined) return "—"
+  if (typeof value === "boolean") return value ? "是" : "否"
+  if (Array.isArray(value)) {
+    return value.length ? value.map(actionValue).join("、") : "—"
+  }
+  const text =
+    typeof value === "object" ? JSON.stringify(value) : String(value)
+  return text.length > 120 ? `${text.slice(0, 120)}…` : text
+}
+
+function actionSummary(action: ActionPayload) {
+  const name = action.userMessage?.trim() || action.name?.trim()
+  const title = name ? `已提交：${name}` : "已提交界面操作"
+  const lines = Object.entries(action.context ?? {})
+    .filter(([, value]) => value !== undefined && value !== null && value !== "")
+    .map(([key, value]) => `${key}：${actionValue(value)}`)
+
+  return lines.length ? [title, ...lines].join("\n") : title
 }
 
 export function AIChatPage() {
@@ -114,30 +125,10 @@ export function AIChatPage() {
   const [streaming, setStreaming] = useState(false)
   const [models, setModels] = useState<string[]>([])
   const [modelsLoaded, setModelsLoaded] = useState(false)
-  const [model, setModel] = useState("")
+  const [model, setModel] = useState(readStoredModel)
   const abortRef = useRef<AbortController | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
-  const contentRef = useRef<HTMLDivElement>(null)
   const stickToBottom = useRef(true)
-
-  const scrollToBottom = () => {
-    const el = scrollRef.current
-    if (el) el.scrollTop = el.scrollHeight
-  }
-
-  useEffect(() => {
-    if (stickToBottom.current) scrollToBottom()
-  }, [turns])
-
-  useEffect(() => {
-    const content = contentRef.current
-    if (!content || typeof ResizeObserver === "undefined") return
-    const observer = new ResizeObserver(() => {
-      if (stickToBottom.current) scrollToBottom()
-    })
-    observer.observe(content)
-    return () => observer.disconnect()
-  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -151,12 +142,12 @@ export function AIChatPage() {
         setModels(list)
         setModel((prev) => {
           if (prev && list.includes(prev)) return prev
-          const stored = readStoredModel()
-          if (stored && list.includes(stored)) return stored
           return list[0] ?? ""
         })
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) setModels([])
+      })
       .finally(() => {
         if (!cancelled) setModelsLoaded(true)
       })
@@ -165,146 +156,77 @@ export function AIChatPage() {
     }
   }, [])
 
-  const selectModel = (value: string) => {
-    setModel(value)
+  useEffect(() => {
     try {
-      localStorage.setItem(MODEL_STORAGE_KEY, value)
+      if (model) localStorage.setItem(MODEL_STORAGE_KEY, model)
+      else localStorage.removeItem(MODEL_STORAGE_KEY)
     } catch {
-      return
+      void 0
     }
+  }, [model])
+
+  useEffect(() => {
+    const el = scrollRef.current
+    if (el && stickToBottom.current) el.scrollTop = el.scrollHeight
+  }, [turns])
+
+  const patchTurn = (turnID: string, updater: (turn: ChatTurn) => ChatTurn) => {
+    setTurns((prev) =>
+      prev.map((turn) => (turn.id === turnID ? updater(turn) : turn))
+    )
   }
 
-  const patch = (id: string, next: (turn: ChatTurn) => ChatTurn) =>
-    setTurns((prev) =>
-      prev.map((turn) => (turn.id === id ? next(turn) : turn))
-    )
+  const patchBlock = (
+    turnID: string,
+    blockID: string,
+    updater: (block: ChatUIBlock) => ChatUIBlock
+  ) => {
+    patchTurn(turnID, (turn) => ({
+      ...turn,
+      blocks: turn.blocks.map((block) =>
+        block.id === blockID ? updater(block) : block
+      ),
+    }))
+  }
 
-  const run = async (messages: AgUiMessage[], userTurn: ChatTurn | null) => {
-    const assistantID = newID()
-    stickToBottom.current = true
-    setStreaming(true)
-    setTurns((prev) => [
-      ...prev,
-      ...(userTurn ? [userTurn] : []),
-      {
-        id: assistantID,
-        role: "assistant",
-        content: "",
-        blocks: [],
-        status: "streaming",
-      },
-    ])
+  const upsertSurface = (
+    turnID: string,
+    blockID: string,
+    messages: AgentToRendererMessage[]
+  ) => {
+    patchTurn(turnID, (turn) => {
+      const existing = turn.blocks.find((block) => block.id === blockID)
+      if (existing) {
+        return {
+          ...turn,
+          blocks: turn.blocks.map((block) =>
+            block.id === blockID
+              ? { ...block, messages, revision: block.revision + 1 }
+              : block
+          ),
+        }
+      }
+      const block: ChatUIBlock = {
+        id: blockID,
+        kind: "ui",
+        messages,
+        revision: 0,
+      }
+      return { ...turn, blocks: [...turn.blocks, block] }
+    })
+  }
 
+  const run = async (messages: AgUiMessage[], assistantID: string) => {
+    if (!model) {
+      toast.error(missingModelHint())
+      return
+    }
     const controller = new AbortController()
     abortRef.current = controller
-
-    const appendText = (delta: string) => {
-      patch(assistantID, (turn) => {
-        const blocks = [...turn.blocks]
-        const last = blocks[blocks.length - 1]
-        if (last && last.kind === "text") {
-          blocks[blocks.length - 1] = { ...last, text: last.text + delta }
-        } else {
-          blocks.push({ id: newID(), kind: "text", text: delta })
-        }
-        return { ...turn, content: turn.content + delta, blocks }
-      })
-    }
-
-    const upsertUI = (
-      id: string,
-      operations: unknown[],
-      replace: boolean
-    ) => {
-      const parsed = operations.filter(
-        (item): item is ChatUIBlock["messages"][number] =>
-          Boolean(item) && typeof item === "object"
-      )
-      if (!parsed.length) return
-      const blockID = id || `activity-${newID()}`
-
-      patch(assistantID, (turn) => {
-        const index = turn.blocks.findIndex(
-          (block) => block.kind === "ui" && block.id === blockID
-        )
-        if (index < 0) {
-          return {
-            ...turn,
-            blocks: [
-              ...turn.blocks,
-              { id: blockID, kind: "ui", revision: 0, messages: parsed },
-            ],
-          }
-        }
-
-        const block = turn.blocks[index] as ChatUIBlock
-        const blocks = [...turn.blocks]
-        blocks[index] = replace
-          ? { ...block, revision: block.revision + 1, messages: parsed }
-          : { ...block, messages: [...block.messages, ...parsed] }
-        return { ...turn, blocks }
-      })
-    }
-
-    const patchTool = (
-      toolCallID: string,
-      next: (call: ChatToolCall) => ChatToolCall,
-      name = ""
-    ) => {
-      patch(assistantID, (turn) => {
-        const index = turn.blocks.findIndex(
-          (block) => block.kind === "tool" && block.id === toolCallID
-        )
-        if (index < 0) {
-          const toolCall = next({
-            id: toolCallID,
-            name,
-            arguments: "",
-            status: "running",
-          })
-          return {
-            ...turn,
-            blocks: [
-              ...turn.blocks,
-              { id: toolCallID, kind: "tool", toolCall },
-            ],
-          }
-        }
-
-        const block = turn.blocks[index] as ChatToolBlock
-        const blocks = [...turn.blocks]
-        blocks[index] = { ...block, toolCall: next(block.toolCall) }
-        return { ...turn, blocks }
-      })
-    }
-
-    const applyDelta = (event: Record<string, unknown>) => {
-      const activityID =
-        typeof event.messageId === "string" ? event.messageId : ""
-      const patchList = Array.isArray(event.patch) ? event.patch : []
-      const added: unknown[] = []
-      let replaced: unknown[] | null = null
-
-      for (const raw of patchList) {
-        if (!raw || typeof raw !== "object") continue
-        const op = raw as { op?: string; path?: string; value?: unknown }
-        if (op.op === "add" && op.path === "/a2ui_operations/-") {
-          added.push(op.value)
-        } else if (
-          op.op === "replace" &&
-          op.path === "/a2ui_operations" &&
-          Array.isArray(op.value)
-        ) {
-          replaced = op.value
-        }
-      }
-
-      if (replaced) {
-        upsertUI(activityID, replaced, true)
-      } else if (added.length) {
-        upsertUI(activityID, added, false)
-      }
-    }
+    setStreaming(true)
+    const history = new Map<string, string>()
+    const activityIDs = new Set<string>()
+    let terminal = false
 
     try {
       await streamAgent(
@@ -318,140 +240,87 @@ export function AIChatPage() {
           state: {},
           forwardedProps: {},
         },
-        (event) => {
+        (event: AgUiEvent) => {
+          if (controller.signal.aborted) return
+          if (terminal) return
           switch (event.type) {
-            case "TEXT_MESSAGE_CONTENT": {
-              const delta =
-                typeof event.delta === "string" ? event.delta : ""
-              if (!delta) return
-              appendText(delta)
-              return
-            }
-            case "TOOL_CALL_START": {
-              const toolCallID =
-                typeof event.toolCallId === "string" ? event.toolCallId : ""
-              const name =
-                typeof event.toolCallName === "string"
-                  ? event.toolCallName
-                  : ""
-              if (!toolCallID) return
-              patchTool(
-                toolCallID,
-                (call) => ({
-                  ...call,
-                  name: name || call.name,
-                  status: "running",
-                }),
-                name
-              )
-              return
-            }
-            case "TOOL_CALL_ARGS": {
-              const toolCallID =
-                typeof event.toolCallId === "string" ? event.toolCallId : ""
-              const delta =
-                typeof event.delta === "string" ? event.delta : ""
-              if (!toolCallID || !delta) return
-              patchTool(toolCallID, (call) => ({
-                ...call,
-                arguments: call.arguments + delta,
-              }))
-              return
-            }
-            case "TOOL_CALL_END":
-              return
-            case "TOOL_CALL_RESULT": {
-              const toolCallID =
-                typeof event.toolCallId === "string" ? event.toolCallId : ""
-              if (!toolCallID) return
-              const raw = event.content
-              const content =
-                typeof raw === "string"
-                  ? raw
-                  : raw == null
-                    ? ""
-                    : JSON.stringify(raw)
-              const toolError = parseToolError(content)
-              patchTool(toolCallID, (call) => ({
-                ...call,
-                result: content,
-                status: toolError ? "error" : "done",
-                error: toolError ?? undefined,
-              }))
-              return
-            }
             case "ACTIVITY_SNAPSHOT": {
-              if (event.activityType !== "a2ui-surface") return
               const activityID =
-                typeof event.messageId === "string" ? event.messageId : ""
+                typeof event.messageId === "string"
+                  ? event.messageId
+                  : ""
+              if (!activityID) return
+              if (event.activityType !== "a2ui-surface") return
               const content = event.content as
                 | { a2ui_operations?: unknown }
                 | undefined
               if (Array.isArray(content?.a2ui_operations)) {
-                upsertUI(
-                  activityID,
-                  content.a2ui_operations,
-                  event.replace !== false
-                )
+                const ops = content.a2ui_operations as AgentToRendererMessage[]
+                activityIDs.add(activityID)
+                rememberSurfaces(ops, history)
+                upsertSurface(assistantID, activityID, ops)
               }
               return
             }
             case "ACTIVITY_DELTA": {
-              if (event.activityType !== "a2ui-surface") return
-              applyDelta(event)
-              return
-            }
-            case "CUSTOM": {
-              if (event.name === "a2ui" && event.value) {
-                upsertUI(`custom-${newID()}`, [event.value], true)
+              if (event.activityType !== "a2ui-surface" || typeof event.messageId !== "string") return
+              if (!activityIDs.has(event.messageId) || !Array.isArray(event.patch)) return
+              const added: AgentToRendererMessage[] = []
+              for (const op of event.patch) {
+                if (op?.op !== "add" || op.path !== "/a2ui_operations/-" || !op.value) return
+                added.push(op.value as AgentToRendererMessage)
               }
+              rememberSurfaces(added, history)
+              patchBlock(assistantID, event.messageId, (block) => ({
+                ...block, messages: [...block.messages, ...added],
+              }))
               return
             }
-            case "TEXT_MESSAGE_END":
-              patch(assistantID, (turn) => ({ ...turn, status: "done" }))
-              return
-            case "RUN_FINISHED":
-              patch(assistantID, (turn) =>
-                failRunningTools(
-                  { ...turn, status: "done" },
-                  "工具未返回结果"
-                )
-              )
-              return
             case "RUN_ERROR": {
+              terminal = true
+              const rendered = event.code === "CHAT_ERROR_SURFACE" && history.size > 0
               const message =
                 typeof event.message === "string"
                   ? event.message
                   : "AI 服务返回错误"
-              patch(assistantID, (turn) =>
-                failRunningTools(
-                  { ...turn, status: "error", error: message },
-                  message
-                )
-              )
+              patchTurn(assistantID, (turn) => ({
+                ...turn,
+                status: "error",
+                error: rendered ? undefined : message,
+              }))
+              return
+            }
+            case "RUN_FINISHED": {
+              terminal = true
+              const wire = [...history.values()].join("\n\n").slice(0, 4000)
+              patchTurn(assistantID, (turn) => ({
+                ...turn,
+                status: wire ? "done" : "error",
+                wire,
+                error: wire ? undefined : "本轮未收到 A2UI 画布，请重试。",
+              }))
               return
             }
           }
         },
         controller.signal
       )
-      patch(assistantID, (turn) =>
-        turn.status === "streaming" ? { ...turn, status: "done" } : turn
-      )
+      if (!terminal && !controller.signal.aborted) throw new Error("聊天连接提前结束，请重试。")
+      if (controller.signal.aborted) patchTurn(assistantID, (turn) => ({ ...turn, status: "done" }))
     } catch (err) {
       const aborted =
         controller.signal.aborted ||
         (err instanceof DOMException && err.name === "AbortError")
       if (aborted) {
-        patch(assistantID, (turn) =>
-          failRunningTools({ ...turn, status: "done" }, "已停止生成")
-        )
+        patchTurn(assistantID, (turn) => ({ ...turn, status: "done" }))
       } else {
         const message =
           err instanceof Error ? err.message : "AI 对话请求失败"
-        patch(assistantID, (turn) =>
-          failRunningTools({ ...turn, status: "error", error: message }, message)
-        )
+        patchTurn(assistantID, (turn) => ({
+          ...turn,
+          status: "error",
+          error: message,
+        }))
       }
     } finally {
       abortRef.current = null
@@ -468,6 +337,7 @@ export function AIChatPage() {
     }
 
     const userID = newID()
+    const assistantID = newID()
     const userTurn: ChatTurn = {
       id: userID,
       role: "user",
@@ -475,45 +345,22 @@ export function AIChatPage() {
       blocks: [],
       status: "done",
     }
+    const assistantTurn: ChatTurn = {
+      id: assistantID,
+      role: "assistant",
+      content: "",
+      blocks: [],
+      status: "streaming",
+    }
     const messages: AgUiMessage[] = [
       ...historyMessages(turns),
       { id: userID, role: "user", content: query },
     ]
 
     setInput("")
-    await run(messages, userTurn)
-  }
-
-  const performAction = (action: ActionPayload) => {
-    if (streaming) {
-      toast.error("请等待当前回复结束")
-      return
-    }
-    if (!model) {
-      toast.error(missingModelHint())
-      return
-    }
-
-    const userID = newID()
-    const wire = `A2UI user action:\n${JSON.stringify(action)}`
-    const userTurn: ChatTurn = {
-      id: userID,
-      role: "user",
-      content: actionLabel(action),
-      wire,
-      blocks: [],
-      status: "done",
-    }
-    const messages: AgUiMessage[] = [
-      ...historyMessages(turns),
-      {
-        id: userID,
-        role: "user",
-        name: "a2ui_action_context",
-        content: wire,
-      },
-    ]
-    void run(messages, userTurn)
+    stickToBottom.current = true
+    setTurns((prev) => [...prev, userTurn, assistantTurn])
+    await run(messages, assistantID)
   }
 
   const stop = () => {
@@ -527,10 +374,41 @@ export function AIChatPage() {
     setSid(newID())
   }
 
+  const performAction = (action: ActionPayload) => {
+    if (streaming) {
+      toast.error("请等待当前回复完成")
+      return
+    }
+    const text = `A2UI user action:\n${JSON.stringify(action)}`
+    const userID = newID()
+    const assistantID = newID()
+    const userTurn: ChatTurn = {
+      id: userID,
+      role: "user",
+      content: actionSummary(action),
+      wire: text,
+      blocks: [],
+      status: "done",
+    }
+    const assistantTurn: ChatTurn = {
+      id: assistantID,
+      role: "assistant",
+      content: "",
+      blocks: [],
+      status: "streaming",
+    }
+    const messages: AgUiMessage[] = [
+      ...historyMessages(turns),
+      { id: userID, role: "user", name: "a2ui_action_context", content: text },
+    ]
+    setTurns((prev) => [...prev, userTurn, assistantTurn])
+    void run(messages, assistantID)
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-2 px-4 py-2">
-        <div className="mx-auto flex w-full max-w-3xl items-center gap-2">
+        <div className="mx-auto flex w-full max-w-6xl items-center gap-2 2xl:max-w-7xl">
           <Sparkles className="text-muted-foreground size-4 shrink-0" />
           <h2 className="text-sm font-semibold">AI 助手</h2>
           <Badge variant="outline">实验性</Badge>
@@ -543,115 +421,96 @@ export function AIChatPage() {
 
       <div
         ref={scrollRef}
-        className="min-h-0 flex-1 [overflow-anchor:none] overflow-y-auto overscroll-contain"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
         onScroll={(event) => {
           const el = event.currentTarget
           stickToBottom.current =
             el.scrollHeight - el.scrollTop - el.clientHeight < 80
         }}
       >
-        <div
-          ref={contentRef}
-          className={
-            turns.length === 0
-              ? "mx-auto flex min-h-full w-full max-w-3xl items-center justify-center px-4 py-6"
-              : "mx-auto w-full max-w-3xl px-4 py-6"
-          }
-        >
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-3 2xl:max-w-7xl">
           {turns.length === 0 ? (
             <EmptyState onPick={(text) => void send(text)} />
           ) : (
-            <div className="flex flex-col gap-6">
-              {turns.map((turn) => (
-                <TurnView
-                  key={turn.id}
-                  turn={turn}
-                  onAction={performAction}
-                />
-              ))}
-            </div>
+            turns.map((turn) => (
+              <TurnView
+                key={turn.id}
+                turn={turn}
+                onAction={performAction}
+              />
+            ))
           )}
         </div>
       </div>
 
-      <div className="shrink-0 border-t">
-        <div className="mx-auto w-full max-w-3xl px-4 py-3">
-          <div className="bg-card focus-within:ring-ring/40 rounded-md border shadow-sm transition-shadow focus-within:ring-2">
+      <div className="shrink-0 px-4 pb-4">
+        <div className="mx-auto w-full max-w-6xl 2xl:max-w-7xl">
+          {!modelsLoaded ? (
+            <p className="text-muted-foreground mb-2 text-[11px]">
+              正在加载可用模型…
+            </p>
+          ) : models.length === 0 ? (
+            <div className="text-muted-foreground mb-2 flex items-center gap-2 text-[11px]">
+              <TriangleAlert className="size-3.5" />
+              未配置可用模型，请先在「配置管理 → 聊天模型」中完成配置。
+              <Link
+                to="/configs/ai-chat-model"
+                className="text-primary inline-flex items-center gap-1 hover:underline"
+              >
+                <Settings2 className="size-3.5" /> 前往配置
+              </Link>
+            </div>
+          ) : null}
+
+          <div className="bg-card focus-within:border-ring/60 rounded-md border shadow-sm transition-colors">
             <Textarea
               value={input}
-              aria-label="输入问题"
-              placeholder={
-                modelsLoaded && !model
-                  ? "请先在「配置管理 → 聊天模型」中配置并启用模型"
-                  : "询问探针、中继节点、资产或告警数据…"
-              }
-              className="max-h-40 min-h-[64px] resize-none border-0 bg-transparent px-3 pt-2.5 pb-1 shadow-none focus-visible:ring-0"
               onChange={(event) => setInput(event.target.value)}
               onKeyDown={(event) => {
-                if (
-                  event.key === "Enter" &&
-                  !event.shiftKey &&
-                  !event.nativeEvent.isComposing
-                ) {
+                if (event.key === "Enter" && !event.shiftKey) {
                   event.preventDefault()
                   void send()
                 }
               }}
+              placeholder="请描述您的需求，Enter 发送，Shift + Enter 换行"
+              className="max-h-40 min-h-16 resize-none border-0 bg-transparent px-3.5 py-3 text-sm shadow-none focus-visible:ring-0"
             />
-            <div className="flex items-center gap-1.5 px-1.5 pb-1.5">
-              {models.length > 0 && (
-                <Select
-                  value={model}
-                  onValueChange={selectModel}
-                  disabled={streaming}
-                >
+            <div className="flex items-center gap-2 px-2.5 pb-2.5">
+              {models.length > 0 ? (
+                <Select value={model} onValueChange={setModel}>
                   <SelectTrigger
                     size="sm"
-                    className="text-muted-foreground hover:bg-accent/60 data-[size=sm]:h-6 h-6 max-w-[12rem] gap-1 border-0 bg-transparent px-1.5 font-mono text-[11px] shadow-none focus-visible:ring-1 [&_svg]:size-3"
-                    aria-label="选择聊天模型"
+                    className="text-muted-foreground h-7 w-auto gap-1 border-0 bg-transparent px-1.5 text-[11px] shadow-none focus-visible:ring-0"
                   >
                     <SelectValue placeholder="选择模型" />
                   </SelectTrigger>
-                  <SelectContent side="top" align="start" className="max-h-72">
+                  <SelectContent>
                     {models.map((item) => (
-                      <SelectItem
-                        key={item}
-                        value={item}
-                        className="font-mono text-xs"
-                      >
+                      <SelectItem key={item} value={item}>
                         {item}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+              ) : (
+                <span className="text-muted-foreground px-1.5 text-[11px]">
+                  未配置模型
+                </span>
               )}
-              {modelsLoaded && models.length === 0 && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  asChild
-                  className="text-muted-foreground h-6 px-1.5 text-[11px]"
-                >
-                  <Link to="/configs/ai-chat-model">
-                    <Settings2 /> 配置模型
-                  </Link>
-                </Button>
-              )}
-              <span className="min-w-0 flex-1" />
+              <span className="flex-1" />
               {streaming ? (
                 <Button
                   size="icon"
-                  variant="outline"
-                  className="size-7"
+                  className="size-7 rounded-full"
                   aria-label="停止生成"
                   onClick={stop}
                 >
-                  <Square />
+                  <Square className="size-3.5" />
                 </Button>
               ) : (
                 <Button
                   size="icon"
-                  className="size-7"
+                  className="size-7 rounded-full"
                   aria-label="发送"
                   disabled={!input.trim() || !model}
                   onClick={() => void send()}
@@ -676,7 +535,7 @@ function EmptyState({ onPick }: { onPick: (text: string) => void }) {
       <div className="grid gap-1">
         <h3 className="text-base font-semibold">SOC 智能助手</h3>
         <p className="text-muted-foreground text-xs">
-          用自然语言查询探针与中继节点数据，Agent 会自动生成图表
+          用自然语言描述界面，Agent 会实时生成可交互的 A2UI 画布
         </p>
       </div>
       <div className="grid w-full max-w-lg gap-2 sm:grid-cols-2">
@@ -695,6 +554,23 @@ function EmptyState({ onPick }: { onPick: (text: string) => void }) {
   )
 }
 
+function StreamingHint() {
+  const [seconds, setSeconds] = useState(0)
+
+  useEffect(() => {
+    const timer = setInterval(() => setSeconds((prev) => prev + 1), 1000)
+    return () => clearInterval(timer)
+  }, [])
+
+  return (
+    <div className="text-muted-foreground flex items-center gap-2 text-xs">
+      <Loader2 className="size-3.5 animate-spin" />
+      <span>正在生成画布…</span>
+      <span className="tabular-nums opacity-60">{seconds}s</span>
+    </div>
+  )
+}
+
 function TurnView({
   turn,
   onAction,
@@ -705,61 +581,27 @@ function TurnView({
   if (turn.role === "user") {
     return (
       <div className="flex justify-end">
-        <div className="bg-muted max-w-[85%] rounded-2xl rounded-br-md px-4 py-2.5 text-sm leading-relaxed break-words whitespace-pre-wrap">
+        <div className="bg-primary text-primary-foreground max-w-2xl rounded-2xl px-3.5 py-2 text-sm whitespace-pre-wrap">
           {turn.content}
         </div>
       </div>
     )
   }
 
-  const pending = turn.status === "streaming" && turn.blocks.length === 0
-
   return (
-    <div className="space-y-2.5">
-      <div className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium">
-        <span className="bg-primary/10 text-primary flex size-5 shrink-0 items-center justify-center rounded-md">
-          <Sparkles className="size-3" />
-        </span>
-        AI 助手
-        {turn.status === "streaming" && (
-          <Loader2 className="size-3 animate-spin" />
-        )}
-      </div>
-
-      {turn.blocks.map((block) => {
-        if (block.kind === "text") {
-          return (
-            <div key={block.id} className="markdown-body text-sm">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                {block.text}
-              </ReactMarkdown>
-            </div>
-          )
-        }
-        if (block.kind === "ui") {
-          return (
-            <A2uiMessages
-              key={`${block.id}-${block.revision}`}
-              messages={block.messages}
-              onAction={onAction}
-            />
-          )
-        }
-        return <ToolCallView key={block.id} call={block.toolCall} />
-      })}
-      {pending && (
-        <div className="text-muted-foreground flex items-center gap-2 text-xs">
-          <Loader2 className="size-3.5 animate-spin" />
-          正在思考…
-        </div>
-      )}
-      {turn.status === "done" && turn.blocks.length === 0 && (
-        <div className="text-muted-foreground text-xs">（无回复）</div>
-      )}
-      {turn.status === "error" && (
-        <div className="border-destructive/30 bg-destructive/5 text-destructive flex items-start gap-2 rounded-md border p-2.5 text-xs">
-          <TriangleAlert className="mt-px size-4 shrink-0" />
-          <span className="break-words">{turn.error || "AI 服务返回错误"}</span>
+    <div className="flex flex-col gap-2">
+      {turn.blocks.map((block) => (
+        <A2uiMessages
+          key={`${block.id}-${block.revision}`}
+          messages={block.messages}
+          onAction={onAction}
+        />
+      ))}
+      {turn.status === "streaming" && <StreamingHint />}
+      {turn.error && (
+        <div className="border-destructive/30 bg-destructive/5 text-destructive flex max-w-3xl items-start gap-2 rounded-md border px-3 py-2 text-xs">
+          <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+          <span>{turn.error}</span>
         </div>
       )}
     </div>

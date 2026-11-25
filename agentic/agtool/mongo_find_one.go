@@ -23,9 +23,6 @@ type FindOneOutput struct {
 }
 
 func (mgo *mongoInstance) findOne(ctx context.Context, in FindOneInput) (*FindOneOutput, error) {
-	if err := mgo.sess.Valid(in); err != nil {
-		return nil, err
-	}
 	if err := mgo.isAllowedCollection(in.Collection); err != nil {
 		return nil, err
 	}

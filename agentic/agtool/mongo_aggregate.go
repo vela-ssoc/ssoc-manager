@@ -19,9 +19,6 @@ type AggregateOutput struct {
 }
 
 func (mgo *mongoInstance) aggregate(ctx context.Context, in AggregateInput) (*AggregateOutput, error) {
-	if err := mgo.sess.Valid(in); err != nil {
-		return nil, err
-	}
 	if err := mgo.isAllowedCollection(in.Collection); err != nil {
 		return nil, err
 	}

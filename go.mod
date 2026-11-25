@@ -6,14 +6,15 @@ require (
 	github.com/NVIDIA/gontainer/v2 v2.5.1
 	github.com/VictoriaMetrics/metrics v1.45.0
 	github.com/ag-ui-protocol/ag-ui/sdks/community/go v0.0.0-20261117171933-3416b86da4b3
-	github.com/bmatcuk/doublestar/v4 v4.10.4
 	github.com/cloudwego/eino v0.9.23
 	github.com/cloudwego/eino-ext/components/model/openai v0.1.13
+	github.com/eino-contrib/jsonschema v1.0.3
 	github.com/google/pprof v0.0.0-20261118010117-084b33a85f63
 	github.com/gorilla/websocket v1.5.3
 	github.com/meguminnnnnnnnn/go-openai v0.1.6
 	github.com/redis/go-redis/v9 v9.23.0
 	github.com/robfig/cron/v3 v3.0.1
+	github.com/santhosh-tekuri/jsonschema/v6 v6.0.2
 	github.com/shirou/gopsutil/v4 v4.26.10
 	github.com/tmc/a2ui v0.5.0
 	github.com/vela-public/onekit v1.7.31
@@ -40,6 +41,7 @@ require (
 	gitcode.com/opengauss/openGauss-connector-go-pq v1.0.9 // indirect
 	github.com/UserExistsError/conpty v0.1.4 // indirect
 	github.com/bahlo/generic-list-go v0.2.0 // indirect
+	github.com/bmatcuk/doublestar/v4 v4.10.4 // indirect
 	github.com/buger/jsonparser v1.6.1 // indirect
 	github.com/bytedance/gopkg v0.1.4 // indirect
 	github.com/bytedance/sonic v1.15.5 // indirect
@@ -49,8 +51,7 @@ require (
 	github.com/cloudwego/eino-ext/libs/acl/openai v0.1.17 // indirect
 	github.com/creack/pty v1.1.24 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
-	github.com/ebitengine/purego v0.11.3 // indirect
-	github.com/eino-contrib/jsonschema v1.0.3 // indirect
+	github.com/ebitengine/purego v0.11.3 // indirect; indirect`
 	github.com/evanphx/json-patch v0.5.2 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.16 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect

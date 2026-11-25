@@ -20,6 +20,17 @@ type AIChatRunAgentInput struct {
 	Resume         []types.ResumeEntry `json:"resume,omitempty"`
 }
 
+// UserQuery 返回本次请求最后一条用户消息的文本，用于组件选择等需求侧判断。
+func (a AIChatRunAgentInput) UserQuery() string {
+	for i := len(a.Messages) - 1; i >= 0; i-- {
+		if a.Messages[i].Role == types.RoleUser {
+			return a.parseContent(a.Messages[i].Content)
+		}
+	}
+
+	return ""
+}
+
 func (a AIChatRunAgentInput) SchemaMessages() []*schema.Message {
 	msgs := make([]*schema.Message, 0, len(a.Messages))
 	for _, msg := range a.Messages {

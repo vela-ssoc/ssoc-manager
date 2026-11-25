@@ -36,12 +36,10 @@ import (
 	"github.com/vela-ssoc/ssoc-common-mb/tlscert"
 	"github.com/vela-ssoc/ssoc-common-mb/validation"
 	"github.com/vela-ssoc/ssoc-common-mb/victoria"
-	"github.com/vela-ssoc/ssoc-manager/agentic"
 	"github.com/vela-ssoc/ssoc-manager/agentic/agtool"
-	"github.com/vela-ssoc/ssoc-manager/agentic/atoui"
+	"github.com/vela-ssoc/ssoc-manager/agentic/skillhub"
 	"github.com/vela-ssoc/ssoc-manager/app/mgtapi"
 	mgtsvc "github.com/vela-ssoc/ssoc-manager/app/service"
-	"github.com/vela-ssoc/ssoc-manager/appv3/einotool"
 	"github.com/vela-ssoc/ssoc-manager/appv3/lifestage"
 	"github.com/vela-ssoc/ssoc-manager/appv3/middle"
 	"github.com/vela-ssoc/ssoc-manager/appv3/restapi"
@@ -250,9 +248,10 @@ func Exec(ctx context.Context, bootcfg config.Config) error {
 	mgopts := agtool.MongoOptions{
 		Models: []repository.CollectionInfer{
 			model.Agent{},
-			model.Broker{},
 			model.AgentConnectHistory{},
+			model.Broker{},
 			model.BrokerConnectHistory{},
+			model.Certificate{},
 			model.CMDB{},
 		},
 		Timeout: 10 * time.Second,
@@ -283,10 +282,8 @@ func Exec(ctx context.Context, bootcfg config.Config) error {
 		gontainer.NewService(dispatch),
 		gontainer.NewService(mgopts),
 
-		gontainer.NewFactory(agentic.NewBaseToolFactory),
-		gontainer.NewFactory(atoui.NewUI),
-
 		gontainer.NewFactory(apiclient.NewClient),
+		gontainer.NewFactory(skillhub.NewMongoBackend),
 		// --------------------[ V1 START]--------------------
 		gontainer.NewFactory(cmdb.NewConfigure),
 		gontainer.NewFactory(cmdb.NewClient),
@@ -385,6 +382,7 @@ func Exec(ctx context.Context, bootcfg config.Config) error {
 		// --------------------[ V1 END]--------------------
 
 		gontainer.NewFactory(agtool.NewMongo),
+
 		gontainer.NewFactory(muxcentral.NewServer),
 		gontainer.NewFactory(service.NewAgentConnectHistory),
 		gontainer.NewFactory(restapi.NewAgentConnectHistory),
@@ -393,6 +391,8 @@ func Exec(ctx context.Context, bootcfg config.Config) error {
 		gontainer.NewFactory(restapi.NewAIChat),
 		gontainer.NewFactory(service.NewAIChatModel),
 		gontainer.NewFactory(restapi.NewAIChatModel),
+		gontainer.NewFactory(service.NewAIChatSkill),
+		gontainer.NewFactory(restapi.NewAIChatSkill),
 		gontainer.NewFactory(service.NewBroker),
 		gontainer.NewFactory(restapi.NewBroker),
 		gontainer.NewFactory(service.NewBrokerConnectHistory),
@@ -434,10 +434,6 @@ func Exec(ctx context.Context, bootcfg config.Config) error {
 		gontainer.NewService(restapi.NewWebDAV("/")),
 		gontainer.NewFactory(service.NewZipFile),
 		gontainer.NewFactory(restapi.NewZipFile),
-
-		// TOOL_CALL
-		gontainer.NewFactory(einotool.NewSystemNetwork),
-		gontainer.NewFactory(einotool.NewSystemProcess),
 
 		gontainer.NewFactory(victoria.NewMongoDB),
 		gontainer.NewFactory(victoria.NewPsutil),

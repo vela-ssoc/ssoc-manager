@@ -1,4 +1,5 @@
 import { useId, useState } from "react"
+import type { CSSProperties } from "react"
 
 export interface ChartSeries {
   name: string
@@ -22,12 +23,12 @@ interface ChartHover {
 }
 
 const PALETTE = [
-  "#6366f1",
+  "#8b5cf6",
+  "#06b6d4",
   "#10b981",
   "#f59e0b",
   "#ec4899",
-  "#06b6d4",
-  "#8b5cf6",
+  "#3b82f6",
 ]
 
 const WIDTH = 720
@@ -52,17 +53,32 @@ function niceMax(value: number) {
   return nice * base
 }
 
-function niceScale(value: number, targetTicks = 4) {
-  if (!Number.isFinite(value) || value <= 0) {
-    return { max: 1, ticks: 1 }
-  }
-  const step = niceMax(value / targetTicks)
-  const ticks = Math.max(1, Math.ceil(value / step))
-  return { max: step * ticks, ticks }
+function niceBounds(values: number[], targetTicks = 4) {
+  const finite = values.filter(Number.isFinite)
+  if (finite.length === 0) return { min: 0, max: 1, ticks: 1 }
+  const rawMin = Math.min(...finite)
+  const rawMax = Math.max(...finite)
+  if (rawMax <= 0) return { min: rawMin, max: 0, ticks: 1 }
+  const span = rawMax - rawMin || Math.abs(rawMax) || 1
+  const step = niceMax(span / targetTicks)
+  const pad = step * 0.5
+  const min =
+    rawMin > 0 ? Math.max(0, Math.floor((rawMin - pad) / step) * step) : rawMin
+  let max = Math.ceil((rawMax + pad) / step) * step
+  if (max <= min) max = min + step
+  const ticks = Math.max(1, Math.round((max - min) / step))
+  return { min, max, ticks }
 }
 
 function hasData(series: ChartSeries[]) {
   return series.some((item) => item.data.some((value) => Number.isFinite(value)))
+}
+
+function rowsAt(series: ChartSeries[], index: number) {
+  return series.flatMap((item, itemIndex) => {
+    const value = item.data[index]
+    return Number.isFinite(value) ? [{ name: item.name, value, color: PALETTE[itemIndex % PALETTE.length] }] : []
+  })
 }
 
 export function ChartView({
@@ -75,38 +91,30 @@ export function ChartView({
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "")
 
   return (
-    <div className="bg-card overflow-hidden rounded-md border">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/60 bg-muted/30 px-4 py-3">
+    <div className="a2ui-chart">
+      <div className="a2ui-chart-header">
         <div className="min-w-0">
-          <div className="font-sans text-sm font-semibold tracking-tight">
-            {title}
-          </div>
-          {summary && (
-            <p className="text-muted-foreground mt-0.5 font-sans text-xs leading-relaxed">
-              {summary}
-            </p>
-          )}
+          <div className="a2ui-chart-title">{title}</div>
+          {summary && <p className="a2ui-chart-summary">{summary}</p>}
         </div>
         {chartType !== "metric_card" && series.length > 1 && (
           <Legend series={series} />
         )}
       </div>
 
-      <div className="px-3 pt-4 pb-3">
+      <div className="a2ui-chart-canvas">
         {hasData(series) ? (
           chartType === "metric_card" ? (
             <MetricCards series={series} />
           ) : chartType === "pie" ? (
             <PieChart uid={uid} xAxis={xAxis} series={series} />
           ) : chartType === "bar" ? (
-            <BarChart uid={uid} xAxis={xAxis} series={series} />
+            <BarChart xAxis={xAxis} series={series} />
           ) : (
             <LineChart uid={uid} xAxis={xAxis} series={series} />
           )
         ) : (
-          <div className="text-muted-foreground flex h-[160px] items-center justify-center font-sans text-xs">
-            暂无数据
-          </div>
+          <div className="a2ui-chart-empty">暂无数据</div>
         )}
       </div>
     </div>
@@ -115,19 +123,19 @@ export function ChartView({
 
 function Legend({ series }: { series: ChartSeries[] }) {
   return (
-    <div className="flex flex-wrap items-center justify-end gap-1.5">
-      {series.map((item, index) => (
-        <span
-          key={item.name}
-          className="bg-background/80 inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-sans text-[11px]"
-        >
-          <span
-            className="size-2 rounded-full"
-            style={{ background: PALETTE[index % PALETTE.length] }}
-          />
-          {item.name}
-        </span>
-      ))}
+    <div className="a2ui-chart-legend">
+      {series.map((item, index) => {
+        const color = PALETTE[index % PALETTE.length]
+        return (
+          <span key={item.name} className="a2ui-chart-legend-item">
+            <span
+              className="a2ui-chart-legend-dot"
+              style={{ background: color, boxShadow: `0 0 0 3px ${color}1f` }}
+            />
+            {item.name}
+          </span>
+        )
+      })}
     </div>
   )
 }
@@ -147,7 +155,7 @@ function ChartTooltip({
 
   return (
     <div
-      className="bg-popover text-popover-foreground pointer-events-none absolute z-10 min-w-28 rounded-md border px-2.5 py-2 shadow-md"
+      className="a2ui-chart-tooltip"
       style={{
         left: `${left}%`,
         top: `${(hover.y / height) * 100}%`,
@@ -156,21 +164,16 @@ function ChartTooltip({
           : "translate(-50%, calc(-100% - 10px))",
       }}
     >
-      <div className="mb-1 font-sans text-[11px] font-medium">
-        {hover.title}
-      </div>
-      <div className="grid gap-1">
+      <div className="a2ui-chart-tooltip-title">{hover.title}</div>
+      <div className="grid gap-1.5">
         {hover.rows.map((row) => (
-          <div
-            key={row.name}
-            className="flex items-center gap-2 font-sans text-[11px]"
-          >
+          <div key={row.name} className="a2ui-chart-tooltip-row">
             <span
-              className="size-2 shrink-0 rounded-full"
+              className="a2ui-chart-legend-dot"
               style={{ background: row.color }}
             />
-            <span className="text-muted-foreground">{row.name}</span>
-            <span className="ml-auto font-semibold tabular-nums">
+            <span className="a2ui-chart-tooltip-label">{row.name}</span>
+            <span className="a2ui-chart-tooltip-value">
               {formatNumber(row.value)}
             </span>
           </div>
@@ -194,15 +197,16 @@ function LineChart({
   const innerW = WIDTH - padding.left - padding.right
   const innerH = HEIGHT - padding.top - padding.bottom
   const count = Math.max(...series.map((item) => item.data.length), 1)
-  const { max, ticks } = niceScale(
-    Math.max(...series.flatMap((item) => item.data.filter(Number.isFinite)))
+  const { min, max, ticks } = niceBounds(
+    series.flatMap((item) => item.data.filter(Number.isFinite))
   )
+  const range = max - min || 1
   const xAt = (index: number) =>
     count <= 1
       ? padding.left + innerW / 2
       : padding.left + (index / (count - 1)) * innerW
   const yAt = (value: number) =>
-    padding.top + innerH - (Math.max(0, value) / max) * innerH
+    padding.top + innerH - ((value - min) / range) * innerH
   const labelStep = Math.ceil(xAxis.length / 7)
 
   const handleMove = (
@@ -214,14 +218,9 @@ function LineChart({
     const index = clamp(Math.round(ratio * (count - 1)), 0, count - 1)
     setHover((prev) => {
       if (prev?.index === index) return prev
-      const rows = series.map((item, itemIndex) => ({
-        name: item.name,
-        value: item.data[index] ?? 0,
-        color: PALETTE[itemIndex % PALETTE.length],
-      }))
-      const top = Math.min(
-        ...series.map((item) => yAt(item.data[index] ?? 0))
-      )
+      const rows = rowsAt(series, index)
+      if (!rows.length) return null
+      const top = Math.min(...rows.map((row) => yAt(row.value)))
       return {
         index,
         x: xAt(index),
@@ -236,7 +235,7 @@ function LineChart({
     <div className="relative">
       <svg
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-        className="h-auto w-full cursor-crosshair font-sans"
+        className="a2ui-chart-svg cursor-crosshair"
         role="img"
         aria-label={series.map((item) => item.name).join("、")}
         onMouseMove={(event) =>
@@ -260,7 +259,7 @@ function LineChart({
               <stop
                 offset="0%"
                 stopColor={PALETTE[index % PALETTE.length]}
-                stopOpacity={0.24}
+                stopOpacity={0.32}
               />
               <stop
                 offset="100%"
@@ -272,7 +271,7 @@ function LineChart({
         </defs>
 
         {Array.from({ length: ticks + 1 }, (_, index) => {
-          const value = (max / ticks) * index
+          const value = min + ((max - min) / ticks) * index
           const y = yAt(value)
           return (
             <g key={index}>
@@ -281,14 +280,15 @@ function LineChart({
                 x2={WIDTH - padding.right}
                 y1={y}
                 y2={y}
-                className="stroke-border"
-                strokeDasharray={index === 0 ? undefined : "3 5"}
+                className={
+                  index === 0 ? "a2ui-chart-baseline" : "a2ui-chart-grid"
+                }
               />
               <text
                 x={padding.left - 8}
                 y={y + 3}
                 textAnchor="end"
-                className="fill-muted-foreground text-[10px]"
+                className="a2ui-chart-axis"
               >
                 {formatNumber(value)}
               </text>
@@ -304,7 +304,7 @@ function LineChart({
               x={xAt(index)}
               y={HEIGHT - 8}
               textAnchor="middle"
-              className="fill-muted-foreground text-[10px]"
+              className="a2ui-chart-axis"
             >
               {label}
             </text>
@@ -317,24 +317,26 @@ function LineChart({
             x2={hover.x}
             y1={padding.top}
             y2={padding.top + innerH}
-            className="stroke-border"
-            strokeDasharray="3 4"
+            className="a2ui-chart-crosshair"
             pointerEvents="none"
           />
         )}
 
         {series.map((item, index) => {
           const color = PALETTE[index % PALETTE.length]
-          const points = item.data.map((value, i) => ({
-            x: xAt(i),
-            y: yAt(value),
-          }))
-          const path = smoothPath(points)
+          const segments: { x: number; y: number }[][] = [[]]
+          item.data.forEach((value, i) => {
+            const current = segments[segments.length - 1]
+            if (Number.isFinite(value)) current.push({ x: xAt(i), y: yAt(value) })
+            else if (current.length) segments.push([])
+          })
+          const points = segments[0]
+          const path = segments.map(smoothPath).join(" ").trim()
           if (!path) return null
           const first = points[0]
           const last = points[points.length - 1]
           const area =
-            series.length === 1 && points.length > 1
+            series.length === 1 && segments.length === 1 && points.length > 1
               ? `${path} L ${last.x} ${padding.top + innerH} L ${first.x} ${padding.top + innerH} Z`
               : ""
 
@@ -351,36 +353,28 @@ function LineChart({
                 d={path}
                 fill="none"
                 stroke={color}
-                strokeWidth={2.5}
+                strokeWidth={2.4}
                 strokeLinecap="round"
                 strokeLinejoin="round"
+                style={{ filter: `drop-shadow(0 6px 12px ${color}55)` }}
               />
-              {points.length <= 16 &&
-                points.map((point, pointIndex) => (
-                  <circle
-                    key={pointIndex}
-                    cx={point.x}
-                    cy={point.y}
-                    r={3}
-                    fill={color}
-                    stroke="var(--card)"
-                    strokeWidth={2}
-                  />
-                ))}
+              {segments.map((part, i) => part.length === 1 && (
+                <circle key={i} cx={part[0].x} cy={part[0].y} r={3} fill={color} />
+              ))}
             </g>
           )
         })}
 
         {hover &&
-          series.map((item, index) => (
+          series.map((item, index) => Number.isFinite(item.data[hover.index]) && (
             <circle
               key={item.name}
               cx={xAt(hover.index)}
-              cy={yAt(item.data[hover.index] ?? 0)}
-              r={4.5}
+              cy={yAt(item.data[hover.index])}
+              r={4}
               fill={PALETTE[index % PALETTE.length]}
               stroke="var(--card)"
-              strokeWidth={2}
+              strokeWidth={2.5}
               pointerEvents="none"
             />
           ))}
@@ -402,7 +396,7 @@ function smoothPath(points: { x: number; y: number }[]) {
     const p1 = points[index]
     const p2 = points[index + 1]
     const p3 = points[index + 2] ?? p2
-    const tension = 0.18
+    const tension = 0.16
     const c1x = p1.x + (p2.x - p0.x) * tension
     const c1y = p1.y + (p2.y - p0.y) * tension
     const c2x = p2.x - (p3.x - p1.x) * tension
@@ -413,12 +407,14 @@ function smoothPath(points: { x: number; y: number }[]) {
   return path
 }
 
+function barPath(x: number, y: number, width: number, height: number) {
+  return `M ${x} ${y + height} L ${x} ${y} L ${x + width} ${y} L ${x + width} ${y + height} Z`
+}
+
 function BarChart({
-  uid,
   xAxis,
   series,
 }: {
-  uid: string
   xAxis: string[]
   series: ChartSeries[]
 }) {
@@ -431,24 +427,17 @@ function BarChart({
     ...series.map((item) => item.data.length),
     1
   )
-  const { max, ticks } = niceScale(
-    Math.max(...series.flatMap((item) => item.data.filter(Number.isFinite)))
-  )
+  const { min, max, ticks } = niceBounds([0, ...series.flatMap((item) => item.data)])
   const groupWidth = innerW / count
-  const barWidth = Math.max(4, (groupWidth * 0.62) / Math.max(series.length, 1))
+  const barWidth = Math.max(4, (groupWidth * 0.55) / Math.max(series.length, 1))
   const yAt = (value: number) =>
-    padding.top + innerH - (Math.max(0, value) / max) * innerH
+    padding.top + innerH - ((value - min) / (max - min || 1)) * innerH
   const labelStep = Math.ceil(xAxis.length / 8)
 
   const showGroup = (index: number) => {
-    const rows = series.map((item, itemIndex) => ({
-      name: item.name,
-      value: item.data[index] ?? 0,
-      color: PALETTE[itemIndex % PALETTE.length],
-    }))
-    const top = Math.min(
-      ...series.map((item) => yAt(item.data[index] ?? 0))
-    )
+    const rows = rowsAt(series, index)
+    if (!rows.length) return setHover(null)
+    const top = Math.min(...rows.map((row) => yAt(row.value)))
     setHover({
       index,
       x: padding.left + groupWidth * (index + 0.5),
@@ -462,36 +451,12 @@ function BarChart({
     <div className="relative">
       <svg
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-        className="h-auto w-full font-sans"
+        className="a2ui-chart-svg font-sans"
         role="img"
         aria-label={series.map((item) => item.name).join("、")}
       >
-        <defs>
-          {series.map((_, index) => (
-            <linearGradient
-              key={`${uid}-bar-${index}`}
-              id={`${uid}-bar-${index}`}
-              x1="0"
-              y1="0"
-              x2="0"
-              y2="1"
-            >
-              <stop
-                offset="0%"
-                stopColor={PALETTE[index % PALETTE.length]}
-                stopOpacity={0.95}
-              />
-              <stop
-                offset="100%"
-                stopColor={PALETTE[index % PALETTE.length]}
-                stopOpacity={0.55}
-              />
-            </linearGradient>
-          ))}
-        </defs>
-
         {Array.from({ length: ticks + 1 }, (_, index) => {
-          const value = (max / ticks) * index
+          const value = min + ((max - min) / ticks) * index
           const y = yAt(value)
           return (
             <g key={index}>
@@ -500,14 +465,15 @@ function BarChart({
                 x2={WIDTH - padding.right}
                 y1={y}
                 y2={y}
-                className="stroke-border"
-                strokeDasharray={index === 0 ? undefined : "3 5"}
+                className={
+                  index === 0 ? "a2ui-chart-baseline" : "a2ui-chart-grid"
+                }
               />
               <text
                 x={padding.left - 8}
                 y={y + 3}
                 textAnchor="end"
-                className="fill-muted-foreground text-[10px]"
+                className="a2ui-chart-axis"
               >
                 {formatNumber(value)}
               </text>
@@ -523,7 +489,7 @@ function BarChart({
               x={padding.left + groupWidth * (index + 0.5)}
               y={HEIGHT - 8}
               textAnchor="middle"
-              className="fill-muted-foreground text-[10px]"
+              className="a2ui-chart-axis"
             >
               {label}
             </text>
@@ -536,29 +502,33 @@ function BarChart({
             y={padding.top - 4}
             width={Math.max(0, groupWidth - 4)}
             height={innerH + 4}
-            rx={4}
-            style={{ fill: "var(--muted)" }}
+            rx={0}
+            className="a2ui-chart-hover-band"
             pointerEvents="none"
           />
         )}
 
         {series.map((item, seriesIndex) =>
           item.data.map((value, index) => {
-            const height = Math.max(3, innerH - (yAt(value) - padding.top))
+            if (!Number.isFinite(value) || value === 0) return null
+            const baseline = yAt(0)
+            const height = Math.max(2, Math.abs(baseline - yAt(value)))
             const offset =
               (groupWidth - barWidth * series.length) / 2 +
               barWidth * seriesIndex
             return (
-              <rect
+              <path
                 key={`${item.name}-${index}`}
-                x={padding.left + groupWidth * index + offset}
-                y={yAt(value)}
-                width={barWidth}
-                height={height}
-                fill={`url(#${uid}-bar-${seriesIndex})`}
-                className="transition-opacity"
+                d={barPath(
+                  padding.left + groupWidth * index + offset,
+                  value < 0 ? baseline : baseline - height,
+                  barWidth,
+                  height
+                )}
+                fill={PALETTE[seriesIndex % PALETTE.length]}
+                className="a2ui-chart-bar"
                 opacity={
-                  hover === null || hover.index === index ? 1 : 0.45
+                  hover === null || hover.index === index ? 1 : 0.4
                 }
               />
             )
@@ -654,11 +624,11 @@ function PieChart({
   }
 
   return (
-    <div className="flex flex-col items-center gap-5 font-sans sm:flex-row sm:gap-6">
+    <div className="flex flex-col items-center gap-5 sm:flex-row sm:gap-6">
       <div className="relative shrink-0">
         <svg
           viewBox="0 0 220 220"
-          className="h-[176px] w-[176px]"
+          className="a2ui-chart-pie-svg"
           role="img"
           aria-label={first.name}
         >
@@ -720,7 +690,7 @@ function PieChart({
             x={cx}
             y={cy - 2}
             textAnchor="middle"
-            className="fill-foreground text-[22px] font-semibold tabular-nums"
+            className="a2ui-chart-total"
             pointerEvents="none"
           >
             {formatNumber(total)}
@@ -729,7 +699,7 @@ function PieChart({
             x={cx}
             y={cy + 16}
             textAnchor="middle"
-            className="fill-muted-foreground text-[11px]"
+            className="a2ui-chart-total-label"
             pointerEvents="none"
           >
             总计
@@ -740,7 +710,7 @@ function PieChart({
         )}
       </div>
 
-      <div className="grid w-full gap-2.5">
+      <div className="a2ui-chart-pie-legend">
         {values.map((value, index) => {
           const color = PALETTE[index % PALETTE.length]
           const percent = total > 0 ? (value / total) * 100 : 0
@@ -748,37 +718,27 @@ function PieChart({
           return (
             <div
               key={`${xAxis[index] ?? index}`}
-              className="grid cursor-pointer gap-1"
+              className="a2ui-chart-pie-row"
               onMouseEnter={() => showSlice(index)}
               onMouseLeave={() => setHover(null)}
             >
-              <div className="flex items-center gap-2 text-xs">
+              <div className="a2ui-chart-pie-line">
                 <span
-                  className="size-2 shrink-0 rounded-full transition-opacity"
+                  className="a2ui-chart-legend-dot transition-opacity"
                   style={{ background: color, opacity: active ? 1 : 0.45 }}
                 />
                 <span
-                  className="min-w-0 flex-1 truncate transition-opacity"
+                  className="a2ui-chart-pie-name transition-opacity"
                   style={{ opacity: active ? 1 : 0.6 }}
                 >
                   {xAxis[index] ?? `${index + 1}`}
                 </span>
-                <span className="text-muted-foreground tabular-nums">
+                <span className="a2ui-chart-pie-value">
                   {formatNumber(value)}
                 </span>
-                <span className="text-muted-foreground w-11 text-right text-[11px] tabular-nums">
+                <span className="a2ui-chart-pie-percent">
                   {percent.toFixed(1)}%
                 </span>
-              </div>
-              <div className="bg-muted ml-4 h-1 overflow-hidden rounded-full">
-                <div
-                  className="h-full rounded-full transition-[width,opacity]"
-                  style={{
-                    width: `${percent}%`,
-                    background: color,
-                    opacity: active ? 1 : 0.45,
-                  }}
-                />
               </div>
             </div>
           )
@@ -789,35 +749,31 @@ function PieChart({
 }
 
 function MetricCards({ series }: { series: ChartSeries[] }) {
+  const columns =
+    series.length >= 3
+      ? "sm:grid-cols-3"
+      : series.length === 2
+        ? "sm:grid-cols-2"
+        : ""
+
   return (
-    <div
-      className={
-        series.length > 1
-          ? "grid gap-2.5 font-sans sm:grid-cols-2"
-          : "grid gap-2.5 font-sans"
-      }
-    >
+    <div className={`grid gap-2.5 ${columns}`}>
       {series.map((item, index) => {
         const color = PALETTE[index % PALETTE.length]
         const value = item.data[item.data.length - 1]
         return (
           <div
             key={item.name}
-            className="rounded-xl border p-3.5"
-            style={{
-              background: `linear-gradient(135deg, ${color}14, transparent 70%)`,
-            }}
+            className="a2ui-metric"
+            style={{ "--a2ui-metric-color": color } as CSSProperties}
           >
-            <div className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
-              <span
-                className="size-2 rounded-full"
-                style={{ background: color }}
-              />
+            <div className="a2ui-metric-label">
+              <span className="a2ui-metric-label-dot" />
               {item.name}
             </div>
-            <div className="mt-1.5 text-2xl font-semibold tracking-tight tabular-nums">
+            <span className="a2ui-metric-value">
               {Number.isFinite(value) ? formatNumber(value) : "—"}
-            </div>
+            </span>
           </div>
         )
       })}

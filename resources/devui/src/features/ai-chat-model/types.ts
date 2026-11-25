@@ -3,8 +3,9 @@ export interface AIChatModelConfig {
   enabled: boolean
   base_url: string
   api_key: string
+  max_step?: number
   models: string[]
-  prompt: string
+  instruction: string
   created_at?: string
   updated_at?: string
 }
@@ -14,7 +15,7 @@ export interface AIChatModelForm {
   base_url: string
   api_key: string
   models: string[]
-  prompt: string
+  instruction: string
 }
 
 export interface UpstreamModel {

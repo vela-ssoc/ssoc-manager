@@ -34,14 +34,25 @@ export interface ChatToolBlock {
   toolCall: ChatToolCall
 }
 
-export type ChatBlock = ChatTextBlock | ChatUIBlock | ChatToolBlock
+export interface ChatThinkingBlock {
+  id: string
+  kind: "thinking"
+  text: string
+  done: boolean
+}
+
+export type ChatBlock =
+  | ChatTextBlock
+  | ChatUIBlock
+  | ChatToolBlock
+  | ChatThinkingBlock
 
 export interface ChatTurn {
   id: string
   role: ChatRole
   content: string
   wire?: string
-  blocks: ChatBlock[]
+  blocks: ChatUIBlock[]
   status: ChatStatus
   error?: string
 }
