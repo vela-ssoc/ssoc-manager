@@ -20,16 +20,23 @@ type FindOutput struct {
 	Collection string   `json:"collection"`
 	Count      int64    `json:"count"`
 	Documents  []bson.M `json:"documents,omitempty"`
+	Error      string   `json:"error,omitempty"`
 }
+
+// SetToolError 把可修正的错误交给模型，避免整轮运行被中断。
+func (o *FindOutput) SetToolError(message string) { o.Error = message }
 
 func (mgo *Mongo) find(ctx context.Context, in FindInput) (*FindOutput, error) {
 	coll, err := mgo.collection(in.Collection)
 	if err != nil {
-		return nil, err
+		return &FindOutput{Collection: in.Collection, Error: err.Error()}, nil
+	}
+	if err = validateQuery("filter", in.Filter); err != nil {
+		return &FindOutput{Collection: in.Collection, Error: err.Error()}, nil
 	}
 	sort, err := in.Sort.document()
 	if err != nil {
-		return nil, err
+		return &FindOutput{Collection: in.Collection, Error: err.Error()}, nil
 	}
 
 	opts := options.Find().
@@ -47,10 +54,16 @@ func (mgo *Mongo) find(ctx context.Context, in FindInput) (*FindOutput, error) {
 	defer cancel()
 	cursor, err := coll.Find(ctx, in.Filter, opts)
 	if err != nil {
+		if message, ok := recoverable(err, mgo.timeout); ok {
+			return &FindOutput{Collection: in.Collection, Error: message}, nil
+		}
 		return nil, err
 	}
 	var docs []bson.M
 	if err = cursor.All(ctx, &docs); err != nil {
+		if message, ok := recoverable(err, mgo.timeout); ok {
+			return &FindOutput{Collection: in.Collection, Error: message}, nil
+		}
 		return nil, err
 	}
 

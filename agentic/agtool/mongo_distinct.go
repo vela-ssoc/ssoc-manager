@@ -13,23 +13,36 @@ type DistinctOutput struct {
 	Field      string `json:"field"`
 	Count      int    `json:"count"`
 	Values     []any  `json:"values,omitempty"`
+	Error      string `json:"error,omitempty"`
 }
+
+// SetToolError 把可修正的错误交给模型，避免整轮运行被中断。
+func (o *DistinctOutput) SetToolError(message string) { o.Error = message }
 
 func (mgo *Mongo) distinct(ctx context.Context, in DistinctInput) (*DistinctOutput, error) {
 	coll, err := mgo.collection(in.Collection)
 	if err != nil {
-		return nil, err
+		return &DistinctOutput{Collection: in.Collection, Field: in.Field, Error: err.Error()}, nil
+	}
+	if err = validateQuery("filter", in.Filter); err != nil {
+		return &DistinctOutput{Collection: in.Collection, Field: in.Field, Error: err.Error()}, nil
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, mgo.timeout)
 	defer cancel()
 	result := coll.Distinct(ctx, in.Field, in.Filter)
 	if err := result.Err(); err != nil {
+		if message, ok := recoverable(err, mgo.timeout); ok {
+			return &DistinctOutput{Collection: in.Collection, Field: in.Field, Error: message}, nil
+		}
 		return nil, err
 	}
 
 	var values []any
 	if err := result.Decode(&values); err != nil {
+		if message, ok := recoverable(err, mgo.timeout); ok {
+			return &DistinctOutput{Collection: in.Collection, Field: in.Field, Error: message}, nil
+		}
 		return nil, err
 	}
 

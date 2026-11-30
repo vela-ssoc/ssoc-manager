@@ -20,16 +20,23 @@ type FindOneOutput struct {
 	Collection string `json:"collection"`
 	Found      bool   `json:"found"`
 	Document   bson.M `json:"document,omitempty"`
+	Error      string `json:"error,omitempty"`
 }
+
+// SetToolError 把可修正的错误交给模型，避免整轮运行被中断。
+func (o *FindOneOutput) SetToolError(message string) { o.Error = message }
 
 func (mgo *Mongo) findOne(ctx context.Context, in FindOneInput) (*FindOneOutput, error) {
 	coll, err := mgo.collection(in.Collection)
 	if err != nil {
-		return nil, err
+		return &FindOneOutput{Collection: in.Collection, Error: err.Error()}, nil
+	}
+	if err = validateQuery("filter", in.Filter); err != nil {
+		return &FindOneOutput{Collection: in.Collection, Error: err.Error()}, nil
 	}
 	sort, err := in.Sort.document()
 	if err != nil {
-		return nil, err
+		return &FindOneOutput{Collection: in.Collection, Error: err.Error()}, nil
 	}
 
 	opts := options.FindOne()
@@ -46,6 +53,9 @@ func (mgo *Mongo) findOne(ctx context.Context, in FindOneInput) (*FindOneOutput,
 	if err := coll.FindOne(ctx, in.Filter, opts).Decode(&doc); err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
 			return &FindOneOutput{Collection: in.Collection}, nil
+		}
+		if message, ok := recoverable(err, mgo.timeout); ok {
+			return &FindOneOutput{Collection: in.Collection, Error: message}, nil
 		}
 		return nil, err
 	}

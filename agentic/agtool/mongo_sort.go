@@ -50,8 +50,9 @@ func (s MongoSort) document() (bson.D, error) {
 	doc := make(bson.D, 0, len(s))
 	seen := make(map[string]struct{}, len(s))
 	for _, field := range s {
-		if strings.TrimSpace(field.Field) == "" {
-			return nil, fmt.Errorf("sort 的 field 不能为空")
+		field.Field = strings.TrimSpace(field.Field)
+		if field.Field == "" {
+			return nil, fmt.Errorf("sort 字段名不能为空")
 		}
 		if _, ok := seen[field.Field]; ok {
 			return nil, fmt.Errorf("sort 字段 %q 重复", field.Field)

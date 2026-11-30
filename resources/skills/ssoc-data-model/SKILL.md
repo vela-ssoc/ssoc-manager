@@ -106,12 +106,59 @@ description: SSOC 平台 MongoDB 数据模型速查：agent（探针）、broker
 
 ## 查询约束
 
-- 只读。禁止 `$out`、`$merge`、`$where`、`$function`、`$accumulator`、`$graphLookup`。
+- 只读。禁止 `$out`、`$merge`、`$where`、`$function`、`$accumulator`、`$graphLookup`、`$unionWith`、`$documents` 和各类系统统计阶段。
 - `mongo_find`：`limit` 必填 1~200，`skip` 最大 10000。
-- `mongo_aggregate`：必须以 `$match` 收窄，并在末尾加 `$limit`（≤200）。
-- 时间统一按 UTC 存储，用户说"最近 7 天"要先换算成绝对时间再查。
+- `mongo_aggregate`：最多 20 个阶段、最多 2 个 `$lookup`；**系统会自动补 `$limit 200`**，把更大的 `$limit` 收敛到 200，所以不必自己算返回条数。
+- 允许的聚合阶段：`$match` `$group` `$sort` `$limit` `$skip` `$project` `$unset` `$addFields` `$set` `$count` `$facet` `$bucket` `$bucketAuto` `$sortByCount` `$sample` `$unwind` `$replaceRoot` `$replaceWith` `$lookup` `$redact`。
+- 管道在发给 MongoDB 之前会校验阶段名、表达式操作符、排序方向和 `$$变量`。报错会指出第几个阶段并给出替代写法，按提示改一次即可。
+- **查询出错不会中断对话**：参数校验失败、filter/pipeline 写错、MongoDB 执行报错都会写进结果的 `error` 字段。看到 `error` 就按提示修正后重试一次；连续两次失败就换更简单的查询，或直接告诉用户当前查不了。
+- 时间统一按 UTC 存储，用户说「最近 7 天」要先换算成绝对时间再查。
 - 字段不确定时先用 `mongo_find` + `limit=1` 看一条真实文档，不要猜。
 - 数量、占比的分母用 `mongo_count_documents`，枚举值用 `mongo_distinct`。
+
+## 日期与时间写法（最容易出错）
+
+`$date` 不是 MongoDB 表达式，写了会直接报 `Unrecognized expression '$date'`。
+
+| 目的 | 正确写法 |
+| --- | --- |
+| 当前时间 | `$$NOW`（变量，不是 `$NOW`） |
+| 日期转字符串 | `{"$dateToString": {"date": "$disconnected_at", "format": "%Y-%m-%d"}}` |
+| 按天/小时截断 | `{"$dateTrunc": {"date": "$disconnected_at", "unit": "day"}}` |
+| 字符串转日期 | `{"$toDate": "$created_at"}` |
+| 时间加减 | `{"$dateSubtract": {"startDate": "$$NOW", "unit": "day", "amount": 7}}` |
+
+**聚合表达式不能直接写在普通查询条件里**，必须包进 `$expr`：
+
+```json
+{"disconnected_at": {"$gte": {"$dateSubtract": {"startDate": "$$NOW", "unit": "day", "amount": 7}}}}
+```
+
+上面这种写法会被拒绝，正确形式是：
+
+```json
+{"$expr": {"$gte": ["$disconnected_at", {"$dateSubtract": {"startDate": "$$NOW", "unit": "day", "amount": 7}}]}}
+```
+
+## 近 7 天按天趋势（完整示例）
+
+```json
+{
+  "collection": "agent_connect_history",
+  "pipeline": [
+    {"$match": {"$expr": {"$gte": ["$disconnected_at", {"$dateSubtract": {"startDate": "$$NOW", "unit": "day", "amount": 7}}]}}},
+    {"$group": {
+      "_id": {"$dateToString": {"date": "$disconnected_at", "format": "%Y-%m-%d"}},
+      "events": {"$sum": 1},
+      "agents": {"$addToSet": "$agent_idv1"}
+    }},
+    {"$project": {"_id": 0, "day": "$_id", "events": 1, "agents": {"$size": "$agents"}}},
+    {"$sort": {"day": 1}}
+  ]
+}
+```
+
+`events` 是断开事件数，`agents` 是按节点去重后的数量，两者不能混称「离线设备数」。
 
 ## 常用查询
 

@@ -19,9 +19,12 @@ const basicReplyExample = `[
   {"version":"` + a2ui.Version + `","createSurface":{"surfaceId":"reply_example","catalogId":"` + a2ui.BasicCatalogID + `"}},
   {"version":"` + a2ui.Version + `","updateComponents":{"surfaceId":"reply_example","components":[
     {"id":"root","component":"Card","child":"content"},
-    {"id":"content","component":"Column","children":["title","answer"]},
+    {"id":"content","component":"Column","children":["title","answer","d1","next"]},
     {"id":"title","component":"Text","text":"**连接次数和在线设备数有什么区别？**"},
-    {"id":"answer","component":"Text","text":"一台设备可以连接多次，所以连接记录的条数不等于现在在线的设备数。"}
+    {"id":"answer","component":"Text","text":"一台设备可以连接多次，所以连接记录的条数不等于现在在线的设备数。","variant":"caption"},
+    {"id":"d1","component":"Divider"},
+    {"id":"next_text","component":"Text","text":"看当前在线设备"},
+    {"id":"next","component":"Button","variant":"borderless","child":"next_text","action":{"event":{"name":"show_online_agents","userMessage":"查看当前在线探针"}}}
   ]}}
 ]`
 
@@ -222,3 +225,6 @@ type SendJSONToClientResult struct {
 	Surfaces []string `json:"surfaces,omitempty"`
 	Error    string   `json:"error,omitempty"`
 }
+
+// SetToolError 让参数校验失败也走 error 字段，模型可以自行修正后重试。
+func (r *SendJSONToClientResult) SetToolError(message string) { r.Error = message }

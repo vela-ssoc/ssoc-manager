@@ -87,8 +87,12 @@ type CatalogComponentsSchemaInput struct {
 
 type CatalogComponentsSchemaResult struct {
 	Instruction string `json:"instruction"       jsonschema:"required" jsonschema_description:"用于构造 A2UI 消息的 Schema 说明，包含消息格式、通用类型和所选组件定义。"`
+	Error       string `json:"error,omitempty"   jsonschema_description:"参数不合法时的说明；此时 instruction 为空。修正参数后重试。"`
 	// Example     string `json:"example,omitempty"                       jsonschema_description:"所选场景的完整消息示例；只参考结构，不使用示例业务数据。"`
 }
+
+// SetToolError 让参数校验失败也走 error 字段，模型可以自行修正后重试。
+func (r *CatalogComponentsSchemaResult) SetToolError(message string) { r.Error = message }
 
 type CatalogComponentsEntry struct {
 	CatalogID  string                  `json:"catalog_id"`
