@@ -46,7 +46,7 @@ const sendJSONToolDescription = `向用户提交 A2UI v1.0 回答；本工具只
 - 组件 ID 用字母开头，只用字母、数字和下划线，不用连字符；child 和 children 使用准确的组件 ID。
 - 只用已选目录中定义的组件、字段和函数。更新已有 Surface 时沿用原目录和已知 ID，提交 updateComponents 或 updateDataModel，不重复 createSurface。deleteSurface 只关闭已有界面，不算交付回答。
 - 问候、澄清或结果后的下一步优先用 Basic Card 和可点的 Button。按钮 child 引用独立 Text 标签，action.event.userMessage 用自然语言，context 带回继续查询所需的参数。多个快捷按钮不要作为 Column 的连续子项竖排；将它们分组成 Row，每行通常两个按钮，并用 weight=1 等宽排列，只有一个主操作时才使用 primary。用 ChoicePicker 或 TextField 收集输入时，值绑定到数据模型，另用 Button 的 action.event.context 引用同一绑定路径提交；选择或输入本身不会发送新消息。
-- 需要分阶段展示时，首次提交可见的初始内容；后续用 updateComponents 按原 surfaceId 和组件 ID 更新，或用 updateDataModel 更新绑定值。不要重新 createSurface，也不要发送半截 JSON。ResourceUsageCard 初始可用 state=loading，取数后必须更新为 ready 或 unavailable。
+- 需要分阶段展示时，首次提交可见的初始内容；后续用 updateComponents 按原 surfaceId 和组件 ID 更新，或用 updateDataModel 更新绑定值。不要重新 createSurface，也不要发送半截 JSON。
 - 返回 surfaces 且无 error 表示提交成功，不要再用普通正文复述。收到可修正的 error 时，按错误修改后再提交，不要重发相同参数。
 
 简洁问答卡片示例（传入 a2ui_json 的内容，替换示例 ID 和文案）：

@@ -5,12 +5,12 @@ go 1.27.0
 require (
 	github.com/NVIDIA/gontainer/v2 v2.6.0
 	github.com/VictoriaMetrics/metrics v1.45.0
-	github.com/ag-ui-protocol/ag-ui/sdks/community/go v0.0.0-20261127222907-96caee88f5e4
+	github.com/ag-ui-protocol/ag-ui/sdks/community/go v0.0.0-20261130043209-93d5833531cf
 	github.com/cloudwego/eino v0.9.23
 	github.com/cloudwego/eino-ext/components/model/agenticopenai v0.2.5
 	github.com/google/pprof v0.0.0-20261118010117-084b33a85f63
 	github.com/gorilla/websocket v1.5.3
-	github.com/meguminnnnnnnnn/go-openai v0.1.6
+	github.com/openai/openai-go/v3 v3.44.0
 	github.com/redis/go-redis/v9 v9.24.1
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/shirou/gopsutil/v4 v4.26.10
@@ -74,10 +74,10 @@ require (
 	github.com/lmittmann/tint v1.2.1 // indirect
 	github.com/lufia/plan9stats v0.0.0-20261101121723-be84dd9509a0 // indirect
 	github.com/mailru/easyjson v0.9.2 // indirect
+	github.com/meguminnnnnnnnn/go-openai v0.1.6 // indirect
 	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
 	github.com/modern-go/reflect2 v1.0.2 // indirect
 	github.com/nikolalohinski/gonja v1.5.3 // indirect
-	github.com/openai/openai-go/v3 v3.44.0 // indirect
 	github.com/pelletier/go-toml/v2 v2.4.3 // indirect
 	github.com/pion/transport/v5 v5.1.6 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
@@ -117,3 +117,5 @@ require (
 	gorm.io/hints v1.1.2 // indirect
 	gorm.io/plugin/dbresolver v1.6.2 // indirect
 )
+
+replace github.com/openai/openai-go/v3 => github.com/openai/openai-go/v3 v3.44.0

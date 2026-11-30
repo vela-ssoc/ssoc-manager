@@ -20,7 +20,6 @@ import (
 	"github.com/vela-ssoc/ssoc-common-mb/datalayer/polydb"
 	"github.com/vela-ssoc/ssoc-common-mb/eventsource"
 	"github.com/vela-ssoc/ssoc-manager/agentic/a2uix/a2uixadk"
-	"github.com/vela-ssoc/ssoc-manager/agentic/a2uix/a2uixschema"
 	"github.com/vela-ssoc/ssoc-manager/agentic/a2uix/a2uixstate"
 	"github.com/vela-ssoc/ssoc-manager/agentic/einox"
 	"github.com/vela-ssoc/ssoc-manager/appv3/request"
@@ -58,7 +57,7 @@ func (ac *AIChat) Run(ctx context.Context, input request.AIChatRunAgentInput, ss
 	messageID := events.GenerateMessageID()
 	emit := einox.NewAGUIEmit(sse, messageID)
 	sess := einox.Session{ThreadID: input.ThreadID, RunID: input.RunID, MessageID: messageID, Emit: emit}
-	a2uit := a2uixschema.NewCatalogTool(ac.mana)
+	a2uit := a2uixadk.NewCatalog(ac.mana)
 	components, err := a2uit.CatalogComponents()
 	if err != nil {
 		return err
@@ -154,7 +153,7 @@ func (ac *AIChat) newAgenticModel(ctx context.Context, modelName string) (einomo
 	return agenticModel, doc, nil
 }
 
-func (ac *AIChat) buildInstruction(ents a2uixschema.A2UICatalogEntries, biz string) string {
+func (ac *AIChat) buildInstruction(ents a2uixadk.CatalogComponentsEntries, biz string) string {
 	instruction := ac.builtinInstruction()
 	if catalog := ents.Prompt(); catalog != "" {
 		instruction += "\n\n" + catalog
@@ -217,9 +216,9 @@ func (*AIChat) builtinInstruction() string {
 - **时间趋势**：时间范围、粒度和时间字段明确，且至少有 3 个有效时间点时，优先 LineChart。按时间排序；点数不足时用 Stat 或简短说明。
 - **类别比较或排名**：多个有意义的类别使用相同指标和单位时，优先 BarChart。
 - **构成占比**：仅当类别互斥、属于同一整体、口径和单位一致且分母可靠时使用 PieChart；趋势、跨资源比较或分母不明时不要用饼图。
-- **设备当前状态总览**：在线、离线等数量来自同一次查询且范围一致时，优先 DeviceStatusOverview。若用户明确要看互斥状态的占比，且统计完整，再考虑 PieChart。
+- **设备当前状态总览**：在线、离线等数量来自同一次查询且范围一致时，用 Stat 概括关键数量；需要逐台查看时用 Table。若用户关注互斥状态的占比且分类完整，再考虑 PieChart。
 - **单一指标**：使用 Stat。不能为了凑图而把无关指标放在一起。
-- **单台主机的磁盘或内存占用**：有同口径的已用和可用数据时，优先 ResourceUsageCard。
+- **单台主机的磁盘或内存占用**：用 Stat 突出使用率；若已用和可用数据同口径且单位一致，可用 PieChart 表示构成，或用 Table 展示多个挂载点。
 - **多条同类记录、明细或字段核对**：优先用 Table 展示记录；即使用户没有说“表格”，只要需要逐条扫描或比较，就不要把每条记录写成单独 Text。仅选择有助于当前任务的列，行内单元格顺序必须与 columns 一致。
 - **单个对象详情或少量需要解释的字段**：使用分组信息组件，不要为此构造只有一两行的表格。
 

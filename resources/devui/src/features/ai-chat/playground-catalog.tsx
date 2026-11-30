@@ -6,8 +6,6 @@ import { z } from "zod3"
 import { Fragment, type ReactNode } from "react"
 
 import { ChartView } from "./chart-view"
-import { DeviceStatusOverview } from "./device-status-overview"
-import { ResourceUsageCard } from "./resource-usage-card"
 
 type BuildChild = (id: string, basePath?: string) => ReactNode
 
@@ -225,52 +223,9 @@ const Table = createComponentImplementation({
   )
 })
 
-const ResourceUsage = createComponentImplementation({
-  name: "ResourceUsageCard",
-  schema: z.object({
-    title: z.string().min(1),
-    subtitle: z.string().optional(),
-    state: z.enum(["loading", "ready", "unavailable"]),
-    used: z.number().finite().nonnegative().optional(),
-    available: z.number().finite().nonnegative().optional(),
-    unit: z.string().min(1).optional(),
-    tone: z.enum(["neutral", "success", "warning", "danger"]).optional(),
-  }),
-}, ({ props }) => <ResourceUsageCard {...props} />)
-
-const deviceCount = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
-
-const DeviceStatus = createComponentImplementation({
-  name: "DeviceStatusOverview",
-  schema: z.object({
-    scope: z.string().trim().min(1),
-    summary: z.string().optional(),
-    online: deviceCount,
-    offline: deviceCount,
-    other: deviceCount.optional(),
-    actions: z.array(z.enum(["showOffline", "recentDisconnects"])).max(2).optional(),
-  }),
-}, ({ props, context }) => (
-  <DeviceStatusOverview
-    {...props}
-    onAction={(action) => {
-      const offline = action === "showOffline"
-      void context.dispatchAction({
-        event: {
-          name: offline ? "device_status_show_offline" : "device_status_recent_disconnects",
-          userMessage: offline ? "查看离线设备" : "查看近 7 天断开记录",
-          context: offline
-            ? { 查看范围: props.scope, 状态: "离线" }
-            : { 查看范围: props.scope, 时间范围: "近 7 天" },
-        },
-      })
-    }}
-  />
-))
-
 export const playgroundCatalog = new Catalog<ReactCatalogComponent>(
   "https://copilotkit.ai/a2ui/catalogs/playground/v1",
   "1.0",
-  [Column, Grid, Section, Heading, Stat, Progress, xyChart("LineChart", "line"), xyChart("BarChart", "bar"), PieChart, Table, ResourceUsage, DeviceStatus],
+  [Column, Grid, Section, Heading, Stat, Progress, xyChart("LineChart", "line"), xyChart("BarChart", "bar"), PieChart, Table],
   []
 )

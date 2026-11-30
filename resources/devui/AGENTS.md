@@ -477,8 +477,7 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
   ```
 
 - **A2UI 目录**：官方 Basic 定义由 SDK 提供；Playground 注册 `Column`、`Grid`、`Section` 布局组件，
-  `Heading`、`Stat`、`Progress`、`LineChart`、`BarChart`、`PieChart`、`Table`，以及本项目的 `ResourceUsageCard`
-  （容量构成）和 `DeviceStatusOverview`（当前设备状态、分布条和同范围的快捷查询）。同一个 Playground
+  `Heading`、`Stat`、`Progress`、`LineChart`、`BarChart`、`PieChart` 和 `Table`。同一个 Playground
   Surface 可组合多个互补视图；布局由 `Column` / `Grid` / `Section` 组成，不能把 Basic 组件混入。
   后端契约是 `agentic/a2uix/a2uixschema/copilotkit-subset-catalog.json`，
   前端实现是 `features/ai-chat/playground-catalog.tsx`，只接受已实现的字面量属性和 `ChildList` 子组件引用；`Table` 使用静态 `columns` / `rows`，不支持动态绑定或子组件单元格。

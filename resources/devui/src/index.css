@@ -2025,11 +2025,6 @@
   background: var(--card);
 }
 
-.a2ui-usage-card,
-.a2ui-device-card {
-  margin-block: 0.25rem;
-}
-
 .dark .a2ui-metric {
   border-color: var(--border);
   background: var(--card);
@@ -2079,14 +2074,6 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .a2ui-usage-heading,
-  .a2ui-usage-chart,
-  .a2ui-usage-percent,
-  .a2ui-usage-details > div,
-  .a2ui-device-heading,
-  .a2ui-device-metric,
-  .a2ui-device-distribution,
-  .a2ui-device-actions,
   .a2ui-chart-header,
   .a2ui-chart-canvas,
   .a2ui-chart-pie-row:nth-child(-n + 6),
@@ -2094,26 +2081,11 @@
     animation: a2ui-part-in 240ms ease-out var(--a2ui-part-delay, 0ms) backwards;
   }
 
-  .a2ui-usage-chart { --a2ui-part-delay: 90ms; }
-  .a2ui-usage-percent { --a2ui-part-delay: 150ms; }
-  .a2ui-usage-details > :nth-child(1) { --a2ui-part-delay: 180ms; }
-  .a2ui-usage-details > :nth-child(2) { --a2ui-part-delay: 250ms; }
-  .a2ui-usage-details > :nth-child(3) { --a2ui-part-delay: 320ms; }
-  .a2ui-device-metric:nth-child(1) { --a2ui-part-delay: 70ms; }
-  .a2ui-device-metric:nth-child(2) { --a2ui-part-delay: 115ms; }
-  .a2ui-device-metric:nth-child(3) { --a2ui-part-delay: 160ms; }
-  .a2ui-device-distribution { --a2ui-part-delay: 205ms; }
-  .a2ui-device-actions { --a2ui-part-delay: 235ms; }
-  .a2ui-device-actions:focus-within { animation: none; }
   .a2ui-chart-canvas { --a2ui-part-delay: 80ms; }
   .a2ui-chart-pie-row:nth-child(1) { --a2ui-part-delay: 120ms; }
   .a2ui-chart-pie-row:nth-child(2) { --a2ui-part-delay: 165ms; }
   .a2ui-chart-pie-row:nth-child(3) { --a2ui-part-delay: 210ms; }
   .a2ui-chart-pie-row:nth-child(n + 4) { --a2ui-part-delay: 255ms; }
-
-  .a2ui-usage-arc {
-    animation: a2ui-arc-in 460ms cubic-bezier(0.16, 1, 0.3, 1) 90ms backwards;
-  }
 
   .a2ui-surface a2ui-card > .a2ui-card > :is(a2ui-basic-column, a2ui-basic-row) {
     > :nth-child(2) { --a2ui-part-delay: 45ms; }
@@ -2128,10 +2100,6 @@
 @keyframes a2ui-part-in {
   from { opacity: 0; translate: 0 5px; }
   to { opacity: 1; translate: 0 0; }
-}
-
-@keyframes a2ui-arc-in {
-  from { stroke-dasharray: 0 100; }
 }
 
 @media (prefers-reduced-motion: reduce) {

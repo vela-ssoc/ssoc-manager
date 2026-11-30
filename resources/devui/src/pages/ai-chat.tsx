@@ -116,11 +116,6 @@ function rememberSurfaces(ops: AgentToRendererMessage[], history: Map<string, st
     const components = "components" in body && Array.isArray(body.components) ? body.components : []
     const labels = components.flatMap((component) => {
       if (!component || typeof component !== "object") return []
-      if (component.component === "DeviceStatusOverview" && typeof component.scope === "string" &&
-        typeof component.online === "number" && typeof component.offline === "number") {
-        const other = typeof component.other === "number" ? `，其他状态 ${component.other} 台` : ""
-        return [`设备连接概览（${component.scope}）：在线 ${component.online} 台，离线 ${component.offline} 台${other}`]
-      }
       if ("text" in component && typeof component.text === "string") return [component.text]
       if ("title" in component && typeof component.title === "string") return [component.title]
       return []

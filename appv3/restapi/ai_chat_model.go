@@ -5,7 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/meguminnnnnnnnn/go-openai"
+	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v3/option"
 	"github.com/vela-ssoc/ssoc-common-mb/datalayer/model"
 	"github.com/vela-ssoc/ssoc-manager/appv3/request"
 	"github.com/vela-ssoc/ssoc-manager/appv3/response"
@@ -73,12 +74,15 @@ func (acm *AIChatModel) listModels(c *ship.Context) error {
 	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
 	defer cancel()
 
-	cfg := openai.DefaultConfig(param.APIKey)
-	cfg.BaseURL = param.BaseURL
-	cfg.HTTPClient = acm.httpcli
-
-	cli := openai.NewClientWithConfig(cfg)
-	ret, err := cli.ListModels(ctx)
+	opts := []option.RequestOption{
+		option.WithBaseURL(param.BaseURL),
+		option.WithAPIKey(param.APIKey),
+	}
+	if acm.httpcli != nil {
+		opts = append(opts, option.WithHTTPClient(acm.httpcli))
+	}
+	cli := openai.NewClient(opts...)
+	ret, err := cli.Models.List(ctx)
 	if err != nil {
 		return err
 	}

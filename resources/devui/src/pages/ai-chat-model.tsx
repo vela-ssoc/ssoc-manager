@@ -372,6 +372,7 @@ export function AIChatModelPage() {
   const [skillSaving, setSkillSaving] = useState(false)
   const [skillDelete, setSkillDelete] = useState<AIChatSkill | null>(null)
   const [skillDeleting, setSkillDeleting] = useState(false)
+  const [tab, setTab] = useState<"model" | "skills">("model")
 
   const sortedUpstream = useMemo(() => {
     if (upstreamSort === "upstream") return upstream
@@ -885,757 +886,806 @@ export function AIChatModelPage() {
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            {editing ? (
-              <>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={saving}
-                  onClick={cancelEdit}
-                >
-                  <X /> 取消
-                </Button>
-                <Button
-                  size="sm"
-                  disabled={saving || loadingModelInfo.size > 0}
-                  onClick={() => void save()}
-                >
-                  <Save />
-                  {saving
-                    ? "保存中…"
-                    : loadingModelInfo.size > 0
-                      ? "获取模型信息中…"
-                      : "保存"}
-                </Button>
-              </>
-            ) : (
-              <Button variant="outline" size="sm" onClick={startEdit}>
-                <Pencil /> 编辑
-              </Button>
-            )}
-          </div>
-        </div>
-
-        {!editing && !config ? (
-          <ConfigEmptyState
-            icon={Bot}
-            title="尚未配置聊天模型"
-            description="配置 OpenAI 兼容接口后，AI 助手才能使用模型进行对话。"
-            action={
-              <Button size="sm" onClick={startEdit}>
-                <Pencil /> 立即配置
-              </Button>
-            }
-          />
-        ) : (
-          <div className="flex flex-col gap-4">
-            <ConfigSection
-              icon={Server}
-              title="连接配置"
-              description="OpenAI 兼容接口地址与访问凭证"
-            >
+          {tab === "model" && (
+            <div className="flex shrink-0 items-center gap-2">
               {editing ? (
-                <div className="grid gap-4 p-4 sm:grid-cols-2">
-                  <div className="grid gap-1.5 sm:col-span-2">
-                    <Label htmlFor="ai-base-url">服务地址</Label>
-                    <Input
-                      id="ai-base-url"
-                      value={form.base_url}
-                      placeholder="https://api.openai.com/v1"
-                      onChange={(event) => {
-                        update({ base_url: event.target.value })
-                        clearError("base_url")
-                      }}
-                    />
-                    <p className="text-muted-foreground text-[11px]">
-                      填写到版本前缀，不包含 /chat/completions
-                    </p>
-                    <ConfigFieldError message={errors.base_url} />
-                  </div>
-
-                  <div className="grid gap-1.5 sm:col-span-2">
-                    <Label htmlFor="ai-api-key">API Key</Label>
-                    <div className="relative">
-                      <Input
-                        id="ai-api-key"
-                        type={showKey ? "text" : "password"}
-                        value={form.api_key}
-                        placeholder="sk-…"
-                        autoComplete="new-password"
-                        className="pr-9"
-                        onChange={(event) => {
-                          update({ api_key: event.target.value })
-                          clearError("api_key")
-                        }}
-                      />
-                      <button
-                        type="button"
-                        aria-label={showKey ? "隐藏 API Key" : "显示 API Key"}
-                        className="text-muted-foreground hover:text-foreground absolute top-1/2 right-2 flex size-6 -translate-y-1/2 items-center justify-center rounded"
-                        onClick={() => setShowKey((visible) => !visible)}
-                      >
-                        {showKey ? (
-                          <EyeOff className="size-3.5" />
-                        ) : (
-                          <Eye className="size-3.5" />
-                        )}
-                      </button>
-                    </div>
-                    <ConfigFieldError message={errors.api_key} />
-                  </div>
-
-                  <div
-                    className={cn(
-                      "flex items-center justify-between gap-3 rounded-md border px-3.5 py-3 transition-colors sm:col-span-2",
-                      form.enabled
-                        ? "border-primary/25 bg-primary/5"
-                        : "bg-muted/20"
-                    )}
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span
-                        className={cn(
-                          "flex size-8 shrink-0 items-center justify-center rounded-md transition-colors",
-                          form.enabled
-                            ? "bg-primary/10 text-primary"
-                            : "bg-muted text-muted-foreground"
-                        )}
-                      >
-                        <Power className="size-4" />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-sm font-medium">启用聊天模型</div>
-                        <p className="text-muted-foreground mt-0.5 text-xs">
-                          关闭后保留配置，但 AI 助手不可使用
-                        </p>
-                      </div>
-                    </div>
-                    <Switch
-                      checked={form.enabled}
-                      label="启用聊天模型"
-                      onCheckedChange={(value) => update({ enabled: value })}
-                    />
-                  </div>
-                </div>
-              ) : (
-                <div className="divide-y px-4">
-                  <ConfigReadonlyRow
-                    label="服务地址"
-                    value={config?.base_url}
-                    mono
-                  />
-                  <ConfigReadonlyRow
-                    label="API Key"
-                    value={key ? (showKey ? key : "••••••••") : undefined}
-                    mono
-                    action={
-                      key ? (
-                        <TooltipHint
-                          content={showKey ? "隐藏 API Key" : "显示 API Key"}
-                        >
-                          <button
-                            type="button"
-                            aria-label={showKey ? "隐藏 API Key" : "显示 API Key"}
-                            className="text-muted-foreground hover:text-foreground flex size-5 shrink-0 items-center justify-center rounded"
-                            onClick={() => setShowKey((visible) => !visible)}
-                          >
-                            {showKey ? (
-                              <EyeOff className="size-3.5" />
-                            ) : (
-                              <Eye className="size-3.5" />
-                            )}
-                          </button>
-                        </TooltipHint>
-                      ) : undefined
-                    }
-                  />
-                </div>
-              )}
-            </ConfigSection>
-
-            <ConfigSection
-              icon={ListChecks}
-              title="可用模型"
-              description={
-                editing
-                  ? "服务地址和 API Key 填写完成后自动获取上游模型，点击即可添加"
-                  : "AI 助手可使用的模型"
-              }
-              actions={
-                editing ? (
+                <>
                   <Button
-                    type="button"
                     variant="outline"
                     size="sm"
-                    disabled={fetchingModels}
-                    onClick={() => void fetchUpstream()}
+                    disabled={saving}
+                    onClick={cancelEdit}
                   >
-                    <RefreshCw
-                      className={cn(fetchingModels && "animate-spin")}
-                    />
-                    {fetchingModels
-                      ? fetchingUpstreamInfo
-                        ? "查询模型资料…"
-                        : "获取上游列表…"
-                      : "刷新上游列表"}
+                    <X /> 取消
                   </Button>
-                ) : undefined
-              }
-            >
-              {editing ? (
-                <div className="grid gap-3 p-4">
-                  {upstream.length > 0 ? (
-                    <div className="grid gap-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-muted-foreground text-xs">
-                          上游目录
-                          <span className="text-foreground ml-1.5 font-medium tabular-nums">
-                            {filteredUpstream.length}
-                          </span>
-                          <span className="ml-1">/ {upstream.length}</span>
-                        </span>
-                        <Select
-                          value={upstreamSort}
-                          onValueChange={(value) =>
-                            setUpstreamSort(value as UpstreamSort)
-                          }
-                        >
-                          <SelectTrigger
-                            size="sm"
-                            className="text-muted-foreground hover:bg-accent/60 data-[size=sm]:h-7 h-7 gap-1 border-0 bg-transparent px-2 text-[11px] shadow-none focus-visible:ring-1 [&_svg]:size-3"
-                            aria-label="上游模型排序方式"
-                          >
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent align="end" className="min-w-28">
-                            {UPSTREAM_SORT_OPTIONS.map((option) => (
-                              <SelectItem
-                                key={option.value}
-                                value={option.value}
-                                className="text-xs"
-                              >
-                                {option.label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="relative">
-                        <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2" />
-                        <Input
-                          value={upstreamQuery}
-                          placeholder="搜索模型名称或厂商"
-                          className="h-8 pl-9 text-xs"
-                          onChange={(event) =>
-                            setUpstreamQuery(event.target.value)
-                          }
-                        />
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-muted-foreground mr-1 text-[10px]">
-                          能力筛选
-                        </span>
-                        {MODEL_FILTER_OPTIONS.map((filter) => {
-                          const active = catalogFilters.has(filter.value)
-                          const Icon = filter.icon
-                          return (
-                            <button
-                              key={filter.value}
-                              type="button"
-                              aria-pressed={active}
-                              className={cn(
-                                "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[10px] transition-colors",
-                                active
-                                  ? "border-primary/40 bg-primary/10 text-primary"
-                                  : "text-muted-foreground hover:bg-accent/60"
-                              )}
-                              onClick={() =>
-                                setCatalogFilters((prev) => {
-                                  const next = new Set(prev)
-                                  if (next.has(filter.value)) {
-                                    next.delete(filter.value)
-                                  } else {
-                                    next.add(filter.value)
-                                  }
-                                  return next
-                                })
-                              }
-                            >
-                              <Icon className="size-3" />
-                              {filter.label}
-                            </button>
-                          )
-                        })}
-                      </div>
-                      <div className="max-h-80 overflow-y-auto rounded-md border bg-card">
-                        {upstreamGroups.length > 0 ? (
-                          upstreamGroups.map((group) => (
-                            <div key={group.organization}>
-                              <div className="bg-muted/50 text-muted-foreground sticky top-0 z-10 flex items-center justify-between border-b px-3 py-1.5 text-[10px] font-medium">
-                                <span>{group.organization}</span>
-                                <span className="tabular-nums">
-                                  {group.models.length}
-                                </span>
-                              </div>
-                              <div className="divide-y">
-                                {group.models.map((candidate) => {
-                                  const added = form.models.some(
-                                    (entry) => entry.name === candidate.name
-                                  )
-                                  const Icon = added ? Check : Plus
-                                  return (
-                                    <button
-                                      key={candidate.name}
-                                      type="button"
-                                      disabled={added}
-                                      className={cn(
-                                        "group flex w-full min-w-0 items-center gap-3 px-3 py-2.5 text-left transition-colors",
-                                        added
-                                          ? "bg-primary/5"
-                                          : "hover:bg-accent/50"
-                                      )}
-                                      onClick={() => {
-                                        const entry = modelEntryWithInfo(
-                                          candidate.name,
-                                          candidate.info
-                                        )
-                                        setForm((prev) =>
-                                          prev.models.some(
-                                            (model) =>
-                                              model.name === candidate.name
-                                          )
-                                            ? prev
-                                            : {
-                                              ...prev,
-                                              models: [...prev.models, entry],
-                                            }
-                                        )
-                                        clearError("models")
-                                      }}
-                                    >
-                                      <span className="bg-muted/60 text-muted-foreground flex size-7 shrink-0 items-center justify-center rounded-full">
-                                        <Bot className="size-3.5" />
-                                      </span>
-                                      <span className="min-w-0 flex-1">
-                                        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-                                          <span className="truncate font-mono text-xs font-medium">
-                                            {candidate.name}
-                                          </span>
-                                          {isInternalModel(candidate.name) && (
-                                            <span className="text-muted-foreground rounded-full border px-2 py-0.5 text-[9px]">
-                                              内部模型
-                                            </span>
-                                          )}
-                                          {candidate.info?.family && (
-                                            <span className="text-muted-foreground text-[10px]">
-                                              {candidate.info.family}
-                                            </span>
-                                          )}
-                                        </span>
-                                      </span>
-                                      <span className="flex shrink-0 items-center gap-1.5">
-                                        {candidate.info?.limit && (
-                                          <ContextWindow
-                                            tokens={candidate.info.limit.context}
-                                            compact
-                                          />
-                                        )}
-                                        {candidate.info?.modalities && (
-                                          <ModelModalities
-                                            modalities={candidate.info.modalities}
-                                          />
-                                        )}
-                                        {candidate.info?.reasoning && (
-                                          <CapabilityMark
-                                            icon={Brain}
-                                            label="支持推理"
-                                          />
-                                        )}
-                                        {candidate.info?.tool_call && (
-                                          <CapabilityMark
-                                            icon={Wrench}
-                                            label="支持工具调用"
-                                          />
-                                        )}
-                                        {candidate.info?.attachment && (
-                                          <CapabilityMark
-                                            icon={Paperclip}
-                                            label="支持附件"
-                                          />
-                                        )}
-                                        <Icon
-                                          className={cn(
-                                            "size-4",
-                                            added
-                                              ? "text-primary"
-                                              : "text-muted-foreground group-hover:text-foreground"
-                                          )}
-                                        />
-                                      </span>
-                                    </button>
-                                  )
-                                })}
-                              </div>
-                            </div>
-                          ))
-                        ) : (
-                          <div className="text-muted-foreground px-4 py-8 text-center text-xs">
-                            没有符合条件的模型
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="text-muted-foreground flex min-h-20 items-center justify-center rounded-md border border-dashed px-4 py-3 text-center text-xs">
-                      {fetchingModels
-                        ? "正在获取上游模型列表…"
-                        : form.base_url && form.api_key
-                          ? "暂未获取到模型列表，可刷新列表或手动添加模型。"
-                          : "填写有效的服务地址和 API Key 后，将自动获取上游模型列表。"}
-                    </div>
-                  )}
+                  <Button
+                    size="sm"
+                    disabled={saving || loadingModelInfo.size > 0}
+                    onClick={() => void save()}
+                  >
+                    <Save />
+                    {saving
+                      ? "保存中…"
+                      : loadingModelInfo.size > 0
+                        ? "获取模型信息中…"
+                        : "保存"}
+                  </Button>
+                </>
+              ) : (
+                <Button variant="outline" size="sm" onClick={startEdit}>
+                  <Pencil /> 编辑
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
 
-                  <div className="grid gap-2">
-                    <div className="text-xs font-medium">
-                      已选择模型（{form.models.length}）
+        <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b" role="tablist" aria-label="聊天模型配置">
+          <button
+            id="ai-chat-model-tab"
+            type="button"
+            role="tab"
+            aria-selected={tab === "model"}
+            aria-controls="ai-chat-model-panel"
+            className={cn(
+              "border-b-2 px-3 py-2 text-sm whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+              tab === "model"
+                ? "border-primary text-foreground font-medium"
+                : "text-muted-foreground border-transparent hover:text-foreground"
+            )}
+            onClick={() => setTab("model")}
+          >
+            模型
+          </button>
+          <button
+            id="ai-chat-skill-tab"
+            type="button"
+            role="tab"
+            disabled={editing}
+            aria-selected={tab === "skills"}
+            aria-controls="ai-chat-skill-panel"
+            className={cn(
+              "border-b-2 px-3 py-2 text-sm whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+              tab === "skills"
+                ? "border-primary text-foreground font-medium"
+                : "text-muted-foreground border-transparent hover:text-foreground"
+            )}
+            onClick={() => setTab("skills")}
+          >
+            SKILL
+          </button>
+        </div>
+
+        <div
+          id={tab === "model" ? "ai-chat-model-panel" : "ai-chat-skill-panel"}
+          role="tabpanel"
+          aria-labelledby={tab === "model" ? "ai-chat-model-tab" : "ai-chat-skill-tab"}
+          className="min-w-0"
+        >
+          {tab === "model" && (!editing && !config ? (
+            <ConfigEmptyState
+              icon={Bot}
+              title="尚未配置聊天模型"
+              description="配置 OpenAI 兼容接口后，AI 助手才能使用模型进行对话。"
+              action={
+                <Button size="sm" onClick={startEdit}>
+                  <Pencil /> 立即配置
+                </Button>
+              }
+            />
+          ) : (
+            <div className="flex flex-col gap-4">
+              <ConfigSection
+                icon={Server}
+                title="连接配置"
+                description="OpenAI 兼容接口地址与访问凭证"
+              >
+                {editing ? (
+                  <div className="grid gap-4 p-4 sm:grid-cols-2">
+                    <div className="grid gap-1.5 sm:col-span-2">
+                      <Label htmlFor="ai-base-url">服务地址</Label>
+                      <Input
+                        id="ai-base-url"
+                        value={form.base_url}
+                        placeholder="https://api.openai.com/v1"
+                        onChange={(event) => {
+                          update({ base_url: event.target.value })
+                          clearError("base_url")
+                        }}
+                      />
+                      <p className="text-muted-foreground text-[11px]">
+                      填写到版本前缀，不包含 /chat/completions
+                      </p>
+                      <ConfigFieldError message={errors.base_url} />
                     </div>
-                    <div className="grid max-h-80 gap-2 overflow-y-auto">
-                      {form.models.map((model) => (
-                        <div
-                          key={model.name}
-                          className="grid gap-3 rounded-md border bg-card p-3"
+
+                    <div className="grid gap-1.5 sm:col-span-2">
+                      <Label htmlFor="ai-api-key">API Key</Label>
+                      <div className="relative">
+                        <Input
+                          id="ai-api-key"
+                          type={showKey ? "text" : "password"}
+                          value={form.api_key}
+                          placeholder="sk-…"
+                          autoComplete="new-password"
+                          className="pr-9"
+                          onChange={(event) => {
+                            update({ api_key: event.target.value })
+                            clearError("api_key")
+                          }}
+                        />
+                        <button
+                          type="button"
+                          aria-label={showKey ? "隐藏 API Key" : "显示 API Key"}
+                          className="text-muted-foreground hover:text-foreground absolute top-1/2 right-2 flex size-6 -translate-y-1/2 items-center justify-center rounded"
+                          onClick={() => setShowKey((visible) => !visible)}
                         >
-                          <div className="flex min-w-0 items-start justify-between gap-2">
-                            <div className="flex min-w-0 items-center gap-2.5">
-                              <span className="bg-primary/10 text-primary flex size-8 shrink-0 items-center justify-center rounded-md">
-                                <Bot className="size-4" />
-                              </span>
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="truncate font-mono text-xs font-medium">
-                                    {model.name}
+                          {showKey ? (
+                            <EyeOff className="size-3.5" />
+                          ) : (
+                            <Eye className="size-3.5" />
+                          )}
+                        </button>
+                      </div>
+                      <ConfigFieldError message={errors.api_key} />
+                    </div>
+
+                    <div
+                      className={cn(
+                        "flex items-center justify-between gap-3 rounded-md border px-3.5 py-3 transition-colors sm:col-span-2",
+                        form.enabled
+                          ? "border-primary/25 bg-primary/5"
+                          : "bg-muted/20"
+                      )}
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span
+                          className={cn(
+                            "flex size-8 shrink-0 items-center justify-center rounded-md transition-colors",
+                            form.enabled
+                              ? "bg-primary/10 text-primary"
+                              : "bg-muted text-muted-foreground"
+                          )}
+                        >
+                          <Power className="size-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium">启用聊天模型</div>
+                          <p className="text-muted-foreground mt-0.5 text-xs">
+                          关闭后保留配置，但 AI 助手不可使用
+                          </p>
+                        </div>
+                      </div>
+                      <Switch
+                        checked={form.enabled}
+                        label="启用聊天模型"
+                        onCheckedChange={(value) => update({ enabled: value })}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="divide-y px-4">
+                    <ConfigReadonlyRow
+                      label="服务地址"
+                      value={config?.base_url}
+                      mono
+                    />
+                    <ConfigReadonlyRow
+                      label="API Key"
+                      value={key ? (showKey ? key : "••••••••") : undefined}
+                      mono
+                      action={
+                        key ? (
+                          <TooltipHint
+                            content={showKey ? "隐藏 API Key" : "显示 API Key"}
+                          >
+                            <button
+                              type="button"
+                              aria-label={showKey ? "隐藏 API Key" : "显示 API Key"}
+                              className="text-muted-foreground hover:text-foreground flex size-5 shrink-0 items-center justify-center rounded"
+                              onClick={() => setShowKey((visible) => !visible)}
+                            >
+                              {showKey ? (
+                                <EyeOff className="size-3.5" />
+                              ) : (
+                                <Eye className="size-3.5" />
+                              )}
+                            </button>
+                          </TooltipHint>
+                        ) : undefined
+                      }
+                    />
+                  </div>
+                )}
+              </ConfigSection>
+
+              <ConfigSection
+                icon={ListChecks}
+                title="可用模型"
+                description={
+                  editing
+                    ? "服务地址和 API Key 填写完成后自动获取上游模型，点击即可添加"
+                    : "AI 助手可使用的模型"
+                }
+                actions={
+                  editing ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={fetchingModels}
+                      onClick={() => void fetchUpstream()}
+                    >
+                      <RefreshCw
+                        className={cn(fetchingModels && "animate-spin")}
+                      />
+                      {fetchingModels
+                        ? fetchingUpstreamInfo
+                          ? "查询模型资料…"
+                          : "获取上游列表…"
+                        : "刷新上游列表"}
+                    </Button>
+                  ) : undefined
+                }
+              >
+                {editing ? (
+                  <div className="grid gap-3 p-4">
+                    {upstream.length > 0 ? (
+                      <div className="grid gap-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-muted-foreground text-xs">
+                          上游目录
+                            <span className="text-foreground ml-1.5 font-medium tabular-nums">
+                              {filteredUpstream.length}
+                            </span>
+                            <span className="ml-1">/ {upstream.length}</span>
+                          </span>
+                          <Select
+                            value={upstreamSort}
+                            onValueChange={(value) =>
+                              setUpstreamSort(value as UpstreamSort)
+                            }
+                          >
+                            <SelectTrigger
+                              size="sm"
+                              className="text-muted-foreground hover:bg-accent/60 data-[size=sm]:h-7 h-7 gap-1 border-0 bg-transparent px-2 text-[11px] shadow-none focus-visible:ring-1 [&_svg]:size-3"
+                              aria-label="上游模型排序方式"
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent align="end" className="min-w-28">
+                              {UPSTREAM_SORT_OPTIONS.map((option) => (
+                                <SelectItem
+                                  key={option.value}
+                                  value={option.value}
+                                  className="text-xs"
+                                >
+                                  {option.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="relative">
+                          <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2" />
+                          <Input
+                            value={upstreamQuery}
+                            placeholder="搜索模型名称或厂商"
+                            className="h-8 pl-9 text-xs"
+                            onChange={(event) =>
+                              setUpstreamQuery(event.target.value)
+                            }
+                          />
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-muted-foreground mr-1 text-[10px]">
+                          能力筛选
+                          </span>
+                          {MODEL_FILTER_OPTIONS.map((filter) => {
+                            const active = catalogFilters.has(filter.value)
+                            const Icon = filter.icon
+                            return (
+                              <button
+                                key={filter.value}
+                                type="button"
+                                aria-pressed={active}
+                                className={cn(
+                                  "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[10px] transition-colors",
+                                  active
+                                    ? "border-primary/40 bg-primary/10 text-primary"
+                                    : "text-muted-foreground hover:bg-accent/60"
+                                )}
+                                onClick={() =>
+                                  setCatalogFilters((prev) => {
+                                    const next = new Set(prev)
+                                    if (next.has(filter.value)) {
+                                      next.delete(filter.value)
+                                    } else {
+                                      next.add(filter.value)
+                                    }
+                                    return next
+                                  })
+                                }
+                              >
+                                <Icon className="size-3" />
+                                {filter.label}
+                              </button>
+                            )
+                          })}
+                        </div>
+                        <div className="max-h-80 overflow-y-auto rounded-md border bg-card">
+                          {upstreamGroups.length > 0 ? (
+                            upstreamGroups.map((group) => (
+                              <div key={group.organization}>
+                                <div className="bg-muted/50 text-muted-foreground sticky top-0 z-10 flex items-center justify-between border-b px-3 py-1.5 text-[10px] font-medium">
+                                  <span>{group.organization}</span>
+                                  <span className="tabular-nums">
+                                    {group.models.length}
                                   </span>
-                                  {model.internal && (
-                                    <span className="text-muted-foreground rounded border px-1.5 py-0.5 text-[9px]">
+                                </div>
+                                <div className="divide-y">
+                                  {group.models.map((candidate) => {
+                                    const added = form.models.some(
+                                      (entry) => entry.name === candidate.name
+                                    )
+                                    const Icon = added ? Check : Plus
+                                    return (
+                                      <button
+                                        key={candidate.name}
+                                        type="button"
+                                        disabled={added}
+                                        className={cn(
+                                          "group flex w-full min-w-0 items-center gap-3 px-3 py-2.5 text-left transition-colors",
+                                          added
+                                            ? "bg-primary/5"
+                                            : "hover:bg-accent/50"
+                                        )}
+                                        onClick={() => {
+                                          const entry = modelEntryWithInfo(
+                                            candidate.name,
+                                            candidate.info
+                                          )
+                                          setForm((prev) =>
+                                            prev.models.some(
+                                              (model) =>
+                                                model.name === candidate.name
+                                            )
+                                              ? prev
+                                              : {
+                                                ...prev,
+                                                models: [...prev.models, entry],
+                                              }
+                                          )
+                                          clearError("models")
+                                        }}
+                                      >
+                                        <span className="bg-muted/60 text-muted-foreground flex size-7 shrink-0 items-center justify-center rounded-full">
+                                          <Bot className="size-3.5" />
+                                        </span>
+                                        <span className="min-w-0 flex-1">
+                                          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                            <span className="truncate font-mono text-xs font-medium">
+                                              {candidate.name}
+                                            </span>
+                                            {isInternalModel(candidate.name) && (
+                                              <span className="text-muted-foreground rounded-full border px-2 py-0.5 text-[9px]">
+                                              内部模型
+                                              </span>
+                                            )}
+                                            {candidate.info?.family && (
+                                              <span className="text-muted-foreground text-[10px]">
+                                                {candidate.info.family}
+                                              </span>
+                                            )}
+                                          </span>
+                                        </span>
+                                        <span className="flex shrink-0 items-center gap-1.5">
+                                          {candidate.info?.limit && (
+                                            <ContextWindow
+                                              tokens={candidate.info.limit.context}
+                                              compact
+                                            />
+                                          )}
+                                          {candidate.info?.modalities && (
+                                            <ModelModalities
+                                              modalities={candidate.info.modalities}
+                                            />
+                                          )}
+                                          {candidate.info?.reasoning && (
+                                            <CapabilityMark
+                                              icon={Brain}
+                                              label="支持推理"
+                                            />
+                                          )}
+                                          {candidate.info?.tool_call && (
+                                            <CapabilityMark
+                                              icon={Wrench}
+                                              label="支持工具调用"
+                                            />
+                                          )}
+                                          {candidate.info?.attachment && (
+                                            <CapabilityMark
+                                              icon={Paperclip}
+                                              label="支持附件"
+                                            />
+                                          )}
+                                          <Icon
+                                            className={cn(
+                                              "size-4",
+                                              added
+                                                ? "text-primary"
+                                                : "text-muted-foreground group-hover:text-foreground"
+                                            )}
+                                          />
+                                        </span>
+                                      </button>
+                                    )
+                                  })}
+                                </div>
+                              </div>
+                            ))
+                          ) : (
+                            <div className="text-muted-foreground px-4 py-8 text-center text-xs">
+                            没有符合条件的模型
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="text-muted-foreground flex min-h-20 items-center justify-center rounded-md border border-dashed px-4 py-3 text-center text-xs">
+                        {fetchingModels
+                          ? "正在获取上游模型列表…"
+                          : form.base_url && form.api_key
+                            ? "暂未获取到模型列表，可刷新列表或手动添加模型。"
+                            : "填写有效的服务地址和 API Key 后，将自动获取上游模型列表。"}
+                      </div>
+                    )}
+
+                    <div className="grid gap-2">
+                      <div className="text-xs font-medium">
+                      已选择模型（{form.models.length}）
+                      </div>
+                      <div className="grid max-h-80 gap-2 overflow-y-auto">
+                        {form.models.map((model) => (
+                          <div
+                            key={model.name}
+                            className="grid gap-3 rounded-md border bg-card p-3"
+                          >
+                            <div className="flex min-w-0 items-start justify-between gap-2">
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <span className="bg-primary/10 text-primary flex size-8 shrink-0 items-center justify-center rounded-md">
+                                  <Bot className="size-4" />
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="truncate font-mono text-xs font-medium">
+                                      {model.name}
+                                    </span>
+                                    {model.internal && (
+                                      <span className="text-muted-foreground rounded border px-1.5 py-0.5 text-[9px]">
                                       内部模型
+                                      </span>
+                                    )}
+                                  </div>
+                                  {model.family && (
+                                    <span className="text-muted-foreground mt-0.5 block truncate text-[10px]">
+                                      {model.family}
                                     </span>
                                   )}
                                 </div>
-                                {model.family && (
-                                  <span className="text-muted-foreground mt-0.5 block truncate text-[10px]">
-                                    {model.family}
-                                  </span>
-                                )}
+                              </div>
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                <Select
+                                  value={model.protocol}
+                                  onValueChange={(value) =>
+                                    updateModelProtocol(
+                                      model.name,
+                                    value as AIChatModelProtocol
+                                    )
+                                  }
+                                >
+                                  <SelectTrigger
+                                    size="sm"
+                                    className="h-7 w-36 text-[11px]"
+                                    aria-label={`${model.name} 协议`}
+                                  >
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent align="end">
+                                    {MODEL_PROTOCOLS.map((protocol) => (
+                                      <SelectItem
+                                        key={protocol.value}
+                                        value={protocol.value}
+                                        className="text-xs"
+                                      >
+                                        {protocol.label}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                                <button
+                                  type="button"
+                                  aria-label={`移除模型 ${model.name}`}
+                                  className="text-muted-foreground hover:text-destructive flex size-7 items-center justify-center rounded"
+                                  onClick={() => removeModel(model.name)}
+                                >
+                                  <X className="size-3.5" />
+                                </button>
                               </div>
                             </div>
-                            <div className="flex shrink-0 items-center gap-1.5">
-                              <Select
-                                value={model.protocol}
-                                onValueChange={(value) =>
-                                  updateModelProtocol(
-                                    model.name,
-                                    value as AIChatModelProtocol
-                                  )
-                                }
-                              >
-                                <SelectTrigger
-                                  size="sm"
-                                  className="h-7 w-36 text-[11px]"
-                                  aria-label={`${model.name} 协议`}
-                                >
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent align="end">
-                                  {MODEL_PROTOCOLS.map((protocol) => (
-                                    <SelectItem
-                                      key={protocol.value}
-                                      value={protocol.value}
-                                      className="text-xs"
-                                    >
-                                      {protocol.label}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                              <button
-                                type="button"
-                                aria-label={`移除模型 ${model.name}`}
-                                className="text-muted-foreground hover:text-destructive flex size-7 items-center justify-center rounded"
-                                onClick={() => removeModel(model.name)}
-                              >
-                                <X className="size-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                          {(model.modalities ||
+                            {(model.modalities ||
                             model.limit ||
                             model.tool_call ||
                             model.release_date ||
                             model.last_updated) && (
-                            <div className="grid gap-2 border-t pt-2">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                {model.limit && (
-                                  <ContextWindow tokens={model.limit.context} />
-                                )}
-                                {model.modalities && (
-                                  <ModelModalities
-                                    modalities={model.modalities}
-                                  />
-                                )}
+                              <div className="grid gap-2 border-t pt-2">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {model.limit && (
+                                    <ContextWindow tokens={model.limit.context} />
+                                  )}
+                                  {model.modalities && (
+                                    <ModelModalities
+                                      modalities={model.modalities}
+                                    />
+                                  )}
+                                </div>
+                                <div className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-[10px]">
+                                  {model.tool_call && <span>支持工具调用</span>}
+                                  {model.release_date && (
+                                    <span>发布 {model.release_date}</span>
+                                  )}
+                                  {model.last_updated && (
+                                    <span>更新 {model.last_updated}</span>
+                                  )}
+                                </div>
                               </div>
-                              <div className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-[10px]">
-                                {model.tool_call && <span>支持工具调用</span>}
-                                {model.release_date && (
-                                  <span>发布 {model.release_date}</span>
-                                )}
-                                {model.last_updated && (
-                                  <span>更新 {model.last_updated}</span>
-                                )}
-                              </div>
+                            )}
+                          </div>
+                        ))}
+                        {form.models.length === 0 && (
+                          <span className="text-muted-foreground text-xs">
+                          尚未选择模型
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex gap-2">
+                      <Input
+                        value={modelInput}
+                        placeholder="手动添加模型 ID（可选）"
+                        onChange={(event) => setModelInput(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (
+                            event.key === "Enter" &&
+                          !event.nativeEvent.isComposing
+                          ) {
+                            event.preventDefault()
+                            addModel(modelInput)
+                          }
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => addModel(modelInput)}
+                      >
+                        <Plus /> 添加
+                      </Button>
+                    </div>
+                    <p className="text-muted-foreground text-[11px]">
+                    Private- / Self- 前缀会按原样保存并提交。
+                    </p>
+                    <ConfigFieldError message={errors.models} />
+                  </div>
+                ) : (
+                  <div className="p-4">
+                    {config?.models?.length ? (
+                      <div className="grid max-h-60 gap-2 overflow-y-auto">
+                        {config.models.map((model) => (
+                          <div
+                            key={model.name}
+                            className="grid gap-2 rounded-md border bg-card px-3 py-2.5"
+                          >
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-mono text-xs font-medium">
+                                {model.name}
+                              </span>
+                              {model.internal && (
+                                <span className="text-muted-foreground rounded border px-1.5 py-0.5 text-[9px]">
+                                内部模型
+                                </span>
+                              )}
+                              {model.family && (
+                                <span className="text-muted-foreground rounded border px-1.5 py-0.5 text-[9px]">
+                                  {model.family}
+                                </span>
+                              )}
+                              <span className="text-muted-foreground rounded border px-1.5 py-0.5 text-[9px]">
+                                {MODEL_PROTOCOLS.find(
+                                  (protocol) => protocol.value === model.protocol
+                                )?.label ?? model.protocol}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {model.limit && (
+                                <ContextWindow tokens={model.limit.context} />
+                              )}
+                              <ModelModalities modalities={model.modalities} />
+                            </div>
+                            {model.tool_call && (
+                              <span className="text-muted-foreground text-[10px]">
+                              支持工具调用
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="flex flex-col items-center gap-2 rounded-md border border-dashed px-4 py-6 text-center">
+                        <ListChecks className="text-muted-foreground size-5 opacity-60" />
+                        <span className="text-muted-foreground text-xs">
+                        暂无可用模型
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </ConfigSection>
+
+              <ConfigSection
+                icon={MessageSquareText}
+                title="系统提示词"
+                description="可选，作为默认 Prompt 下发给模型"
+              >
+                {editing ? (
+                  <div className="grid gap-1.5 p-4">
+                    <Textarea
+                      value={form.instruction}
+                      maxLength={10000}
+                      rows={6}
+                      placeholder="留空则使用系统内置提示词"
+                      className="resize-y"
+                      onChange={(event) => {
+                        update({ instruction: event.target.value })
+                        clearError("instruction")
+                      }}
+                    />
+                    <div className="text-muted-foreground flex items-center justify-between gap-2 text-[11px]">
+                      <span>留空则使用系统内置提示词</span>
+                      <span className="tabular-nums">
+                        {form.instruction.length}/10000
+                      </span>
+                    </div>
+                    <ConfigFieldError message={errors.instruction} />
+                  </div>
+                ) : config?.instruction ? (
+                  <div className="markdown-body max-h-96 overflow-y-auto p-4">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                      {config.instruction}
+                    </ReactMarkdown>
+                  </div>
+                ) : (
+                  <div className="p-4">
+                    <div className="flex flex-col items-center gap-2 rounded-md border border-dashed px-4 py-6 text-center">
+                      <MessageSquareText className="text-muted-foreground size-5 opacity-60" />
+                      <span className="text-muted-foreground text-xs">
+                      未配置，使用系统内置提示词
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </ConfigSection>
+
+              <div className="text-muted-foreground flex flex-wrap items-center gap-x-6 gap-y-1 px-1 text-[11px]">
+                <span>
+                  创建时间{" "}
+                  {config?.created_at ? formatDateTime(config.created_at) : "—"}
+                </span>
+                <span>
+                  更新时间{" "}
+                  {config?.updated_at ? formatDateTime(config.updated_at) : "—"}
+                </span>
+              </div>
+            </div>
+          ))}
+
+          {tab === "skills" && (
+            <div className="flex flex-col gap-4">
+              <ConfigSection
+                icon={Wand2}
+                title="技能（SKILL）"
+                description="为 AI 助手挂载可复用的 SKILL.md 指令"
+                actions={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={openCreateSkill}
+                  >
+                    <Plus /> 新增技能
+                  </Button>
+                }
+              >
+                {skillsLoading ? (
+                  <div className="text-muted-foreground flex items-center justify-center gap-2 p-6 text-xs">
+                    <Loader2 className="size-3.5 animate-spin" />
+                    加载中…
+                  </div>
+                ) : sortedSkills.length === 0 ? (
+                  <div className="p-4">
+                    <div className="flex flex-col items-center gap-2 rounded-md border border-dashed px-4 py-6 text-center">
+                      <Wand2 className="text-muted-foreground size-5 opacity-60" />
+                      <span className="text-muted-foreground text-xs">
+                        暂无技能
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="divide-y">
+                    {sortedSkills.map((skill) => (
+                      <div
+                        key={skill.id}
+                        className="flex items-start gap-3 px-4 py-3"
+                      >
+                        <span className="bg-primary/10 text-primary flex size-8 shrink-0 items-center justify-center rounded-md">
+                          <Wand2 className="size-4" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="truncate text-sm font-medium">
+                              {skill.front_matter?.name || "未命名技能"}
+                            </span>
+                            <ConfigStatusPill
+                              state={skill.enabled ? "enabled" : "disabled"}
+                            />
+                          </div>
+                          <p className="text-muted-foreground mt-0.5 line-clamp-2 text-xs">
+                            {skill.front_matter?.description || "无描述"}
+                          </p>
+                          {skill.updated_at && (
+                            <div className="text-muted-foreground mt-1 text-[11px]">
+                              更新于 {formatDateTime(skill.updated_at)}
                             </div>
                           )}
                         </div>
-                      ))}
-                      {form.models.length === 0 && (
-                        <span className="text-muted-foreground text-xs">
-                          尚未选择模型
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex gap-2">
-                    <Input
-                      value={modelInput}
-                      placeholder="手动添加模型 ID（可选）"
-                      onChange={(event) => setModelInput(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (
-                          event.key === "Enter" &&
-                          !event.nativeEvent.isComposing
-                        ) {
-                          event.preventDefault()
-                          addModel(modelInput)
-                        }
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => addModel(modelInput)}
-                    >
-                      <Plus /> 添加
-                    </Button>
-                  </div>
-                  <p className="text-muted-foreground text-[11px]">
-                    Private- / Self- 前缀会按原样保存并提交。
-                  </p>
-                  <ConfigFieldError message={errors.models} />
-                </div>
-              ) : (
-                <div className="p-4">
-                  {config?.models?.length ? (
-                    <div className="grid max-h-60 gap-2 overflow-y-auto">
-                      {config.models.map((model) => (
-                        <div
-                          key={model.name}
-                          className="grid gap-2 rounded-md border bg-card px-3 py-2.5"
-                        >
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono text-xs font-medium">
-                              {model.name}
-                            </span>
-                            {model.internal && (
-                              <span className="text-muted-foreground rounded border px-1.5 py-0.5 text-[9px]">
-                                内部模型
-                              </span>
-                            )}
-                            {model.family && (
-                              <span className="text-muted-foreground rounded border px-1.5 py-0.5 text-[9px]">
-                                {model.family}
-                              </span>
-                            )}
-                            <span className="text-muted-foreground rounded border px-1.5 py-0.5 text-[9px]">
-                              {MODEL_PROTOCOLS.find(
-                                (protocol) => protocol.value === model.protocol
-                              )?.label ?? model.protocol}
-                            </span>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {model.limit && (
-                              <ContextWindow tokens={model.limit.context} />
-                            )}
-                            <ModelModalities modalities={model.modalities} />
-                          </div>
-                          {model.tool_call && (
-                            <span className="text-muted-foreground text-[10px]">
-                              支持工具调用
-                            </span>
-                          )}
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-7"
+                            aria-label="编辑技能"
+                            onClick={() => openEditSkill(skill)}
+                          >
+                            <Pencil />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="text-muted-foreground hover:text-destructive size-7"
+                            aria-label="删除技能"
+                            onClick={() => setSkillDelete(skill)}
+                          >
+                            <Trash2 />
+                          </Button>
                         </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="flex flex-col items-center gap-2 rounded-md border border-dashed px-4 py-6 text-center">
-                      <ListChecks className="text-muted-foreground size-5 opacity-60" />
-                      <span className="text-muted-foreground text-xs">
-                        暂无可用模型
-                      </span>
-                    </div>
-                  )}
-                </div>
-              )}
-            </ConfigSection>
-
-            <ConfigSection
-              icon={MessageSquareText}
-              title="系统提示词"
-              description="可选，作为默认 Prompt 下发给模型"
-            >
-              {editing ? (
-                <div className="grid gap-1.5 p-4">
-                  <Textarea
-                    value={form.instruction}
-                    maxLength={10000}
-                    rows={6}
-                    placeholder="留空则使用系统内置提示词"
-                    className="resize-y"
-                    onChange={(event) => {
-                      update({ instruction: event.target.value })
-                      clearError("instruction")
-                    }}
-                  />
-                  <div className="text-muted-foreground flex items-center justify-between gap-2 text-[11px]">
-                    <span>留空则使用系统内置提示词</span>
-                    <span className="tabular-nums">
-                      {form.instruction.length}/10000
-                    </span>
-                  </div>
-                  <ConfigFieldError message={errors.instruction} />
-                </div>
-              ) : config?.instruction ? (
-                <div className="markdown-body max-h-96 overflow-y-auto p-4">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                    {config.instruction}
-                  </ReactMarkdown>
-                </div>
-              ) : (
-                <div className="p-4">
-                  <div className="flex flex-col items-center gap-2 rounded-md border border-dashed px-4 py-6 text-center">
-                    <MessageSquareText className="text-muted-foreground size-5 opacity-60" />
-                    <span className="text-muted-foreground text-xs">
-                      未配置，使用系统内置提示词
-                    </span>
-                  </div>
-                </div>
-              )}
-            </ConfigSection>
-
-            <ConfigSection
-              icon={Wand2}
-              title="技能（SKILL）"
-              description="为 AI 助手挂载可复用的 SKILL.md 指令"
-              actions={
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={openCreateSkill}
-                >
-                  <Plus /> 新增技能
-                </Button>
-              }
-            >
-              {skillsLoading ? (
-                <div className="text-muted-foreground flex items-center justify-center gap-2 p-6 text-xs">
-                  <Loader2 className="size-3.5 animate-spin" />
-                  加载中…
-                </div>
-              ) : sortedSkills.length === 0 ? (
-                <div className="p-4">
-                  <div className="flex flex-col items-center gap-2 rounded-md border border-dashed px-4 py-6 text-center">
-                    <Wand2 className="text-muted-foreground size-5 opacity-60" />
-                    <span className="text-muted-foreground text-xs">
-                      暂无技能
-                    </span>
-                  </div>
-                </div>
-              ) : (
-                <div className="divide-y">
-                  {sortedSkills.map((skill) => (
-                    <div
-                      key={skill.id}
-                      className="flex items-start gap-3 px-4 py-3"
-                    >
-                      <span className="bg-primary/10 text-primary flex size-8 shrink-0 items-center justify-center rounded-md">
-                        <Wand2 className="size-4" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="truncate text-sm font-medium">
-                            {skill.front_matter?.name || "未命名技能"}
-                          </span>
-                          <ConfigStatusPill
-                            state={skill.enabled ? "enabled" : "disabled"}
-                          />
-                        </div>
-                        <p className="text-muted-foreground mt-0.5 line-clamp-2 text-xs">
-                          {skill.front_matter?.description || "无描述"}
-                        </p>
-                        {skill.updated_at && (
-                          <div className="text-muted-foreground mt-1 text-[11px]">
-                            更新于 {formatDateTime(skill.updated_at)}
-                          </div>
-                        )}
                       </div>
-                      <div className="flex shrink-0 items-center gap-1">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-7"
-                          aria-label="编辑技能"
-                          onClick={() => openEditSkill(skill)}
-                        >
-                          <Pencil />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="text-muted-foreground hover:text-destructive size-7"
-                          aria-label="删除技能"
-                          onClick={() => setSkillDelete(skill)}
-                        >
-                          <Trash2 />
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </ConfigSection>
-
-            <div className="text-muted-foreground flex flex-wrap items-center gap-x-6 gap-y-1 px-1 text-[11px]">
-              <span>
-                创建时间{" "}
-                {config?.created_at ? formatDateTime(config.created_at) : "—"}
-              </span>
-              <span>
-                更新时间{" "}
-                {config?.updated_at ? formatDateTime(config.updated_at) : "—"}
-              </span>
+                    ))}
+                  </div>
+                )}
+              </ConfigSection>
             </div>
-          </div>
-        )}
+          )}
 
-        {loading && config && (
-          <div className="text-muted-foreground flex items-center justify-center gap-2 text-xs">
-            <Loader2 className="size-3.5 animate-spin" />
-            刷新中…
-          </div>
-        )}
+          {tab === "model" && loading && config && (
+            <div className="text-muted-foreground flex items-center justify-center gap-2 text-xs">
+              <Loader2 className="size-3.5 animate-spin" />
+              刷新中…
+            </div>
+          )}
+        </div>
       </div>
 
       <Dialog open={skillOpen} onOpenChange={setSkillOpen}>

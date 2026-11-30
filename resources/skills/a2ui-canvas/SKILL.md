@@ -142,22 +142,20 @@ description: SSOC AI 助手的 A2UI v1.0 使用手册：Basic 与 Playground 目
 | `BarChart`             | 不同设备、类别、机房等之间的比较        | `data: [{x, y, series?}]`；可选 `title`、`subtitle`              |
 | `PieChart`             | 同一整体内互斥类别的构成                | `data: [{label, value}]`；可选 `title`、`subtitle`               |
 | `Table`                | 多条同类记录的扫描、比较和字段核对      | `columns`、`rows`；可选 `caption`、`columnSizing`、`dividers`、`stickyHeader`、`emptyLabel` |
-| `ResourceUsageCard`    | 单台主机、磁盘或挂载点的已用 / 可用容量 | `title`、`state`；ready 时还需 `used`、`available`、`unit`       |
-| `DeviceStatusOverview` | 同一查询范围内探针当前在线 / 离线总览   | `scope`、`online`、`offline`；可选 `other`、`summary`、`actions` |
 
-Playground 组件可在同一 Surface 中组合：`Column` 纵向组织内容，`Grid` 响应式排列互补视图，`Section` 标注分析分组。布局组件的 `children` 使用同一 Surface 内组件 ID 的扁平引用，不要内联组件对象。图表自身的 `title`、`subtitle` 用于表达指标和口径。一个回答需要 Playground 图表和 Basic 按钮时，分别创建不同目录的 Surface。`DeviceStatusOverview` 已内置受支持的下一步操作，不要重复添加一组按钮。
+当前运行时目录不再包含 `ResourceUsageCard` 或 `DeviceStatusOverview`；不要在输出中使用这两个旧组件名。探针状态概览改用 `Stat`、`PieChart` 或 `Table`；磁盘和内存使用 `Stat`、`Progress`、`PieChart` 或 `Table`，根据实际数据口径选择。
+
+Playground 组件可在同一 Surface 中组合：`Column` 纵向组织内容，`Grid` 响应式排列互补视图，`Section` 标注分析分组。布局组件的 `children` 使用同一 Surface 内组件 ID 的扁平引用，不要内联组件对象。图表自身的 `title`、`subtitle` 用于表达指标和口径。一个回答需要 Playground 图表和 Basic 按钮时，分别创建不同目录的 Surface。
 
 ### 按业务意图选择组件
 
-- **探针当前状态**：用户要在线 / 离线概览时，用 `DeviceStatusOverview`；状态数量必须来自同一统计范围、同一次查询，未统计的状态不要填
-  0。只有用户关心构成比例且类别互斥、分母完整时，才用 `PieChart`。
+- **探针当前状态**：在线、离线等数量来自同一统计范围、同一次查询时，用 `Stat` 展示关键数量；逐台查看时用 `Table`。只有用户关心构成比例且类别互斥、分母完整时，才用 `PieChart`。
 - **连接历史或资源随时间变化**：时间字段、范围和粒度明确且至少有 3 个有效点时，用 `LineChart`。按时间升序提供数据；少于 3
   个点时改用 `Stat` 或说明数据不足。
 - **节点、机房或类别比较 / 排名**：指标、单位和统计范围一致时用 `BarChart`。`x` 表示类别，`y` 表示真实数值；多系列时用`series`
   区分，并确保比较有意义。
 - **多条同类记录**：用户需要逐条扫描或比较时，优先使用 Playground `Table`，无需等用户明确说“表格”。`columns` 是列标签数组，`rows` 是二维标量数组；每行单元格数量与顺序必须对应列。不要把每条记录拆成一个 Text，也不要在同一 Grid 中重复展示表格与图表的相同数据。
-- **磁盘 / 内存容量构成**：同一资源有同单位的真实已用和可用值时，用 `ResourceUsageCard`；只有可靠使用率时可用 `Progress` 或
-  `Stat`，不能从不完整数据推算容量。
+- **磁盘 / 内存容量构成**：用 `Stat` 突出使用率；同一资源的已用和可用值同口径、同单位时，可用 `PieChart` 表示构成；比较多个挂载点时用 `Table` 或 `BarChart`。不能从不完整数据推算容量。
 - **单一指标**：用 `Stat`；单个对象详情或少量需要解释的字段用分组信息组件。
 - 简单问答、单一指标或单一明细请求使用单视图。若数据支持多个互补且有意义的分析维度，可组合主视图和任意数量的辅助视图，不设固定数量上限；每个视图必须回答不同问题，不重复展示同一数据。
 - 尽可能从已核实的数据集派生多个视图，避免为每个视图重复查询。明确区分事件数、唯一对象数和当前状态数；各视图分别标明范围、粒度、单位与统计口径。
@@ -439,12 +437,7 @@ Text 卡片。
 ]
 ```
 
-### 3.5 设备状态总览
-
-查询 `DeviceStatusOverview` 的 Schema 并按返回示例构造。`scope` 必须是用户能理解的真实范围；`online`、`offline` 和可选的
-`other` 必须来自同一次查询。只提供当前确实支持的 `actions`。
-
-### 3.6 多维分析面板
+### 3.5 多维分析面板
 
 以下数字仅为结构示例，不得用于业务回答。多视图应来自同一批已核实的数据，且每个视图回答不同问题。按数据价值增减视图，不设固定数量上限。
 
@@ -480,7 +473,7 @@ Text 卡片。
 
 用户说“近 7 天离线节点”时，先区分历史断开事件和当前仍离线节点；不要混用两种口径。
 
-### 3.7 Basic 目录表格回退（3 列 2 行）
+### 3.6 Basic 目录表格回退（3 列 2 行）
 
 仅当同一 Surface 必须包含 Basic 交互组件或 Playground `Table` 不适用时使用此结构。普通多条记录优先用 Playground `Table`，不要把每行拆成独立的 Text 组件。
 
@@ -622,7 +615,7 @@ Text 卡片。
 ]
 ```
 
-### 3.8 详情（分组）
+### 3.7 详情（分组）
 
 ```json
 [
@@ -746,7 +739,7 @@ Text 卡片。
 ]
 ```
 
-### 3.9 表单（必须带 updateDataModel）
+### 3.8 表单（必须带 updateDataModel）
 
 ```json
 [
@@ -857,7 +850,7 @@ Text 卡片。
 
 注意：表单控件的 `value` 必须绑定 `{"path":"/字段名"}`，并在同一批里用 `updateDataModel` 给出初始值，否则控件是空的。
 
-### 3.10 确认
+### 3.9 确认
 
 ```json
 [

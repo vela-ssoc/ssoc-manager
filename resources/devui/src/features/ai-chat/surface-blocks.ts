@@ -4,7 +4,7 @@ import type { ChatTurn, ChatUIBlock } from "./types"
 
 const chartComponents = new Map([
   ["BarChart", "柱状图"], ["LineChart", "折线图"], ["PieChart", "饼图"],
-  ["ResourceUsageCard", "容量占用"], ["DeviceStatusOverview", "设备连接概览"], ["Progress", "进度"], ["Stat", "指标"],
+  ["Progress", "进度"], ["Stat", "指标"],
 ])
 
 function surfaceComponents(op: AgentToRendererMessage) {
@@ -36,9 +36,6 @@ function surfaceLabel(messages: AgentToRendererMessage[]) {
     if (!Array.isArray(components)) continue
     for (const component of components) {
       if (!component || typeof component !== "object") continue
-      if (component.component === "DeviceStatusOverview" && typeof component.scope === "string" && component.scope.trim()) {
-        return `设备连接概览 · ${component.scope.trim()}`
-      }
       if (typeof component.title === "string" && component.title.trim()) return component.title.trim()
       if (typeof component.text === "string" &&
         (component.component === "Heading" || component.id === "title" || component.id === "root")) {

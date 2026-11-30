@@ -292,43 +292,6 @@
         "emptyLabel": { "type": "string" }
       },
       "required": ["component", "columns", "rows"]
-    },
-    "ResourceUsageCard": {
-      "type": "object",
-      "description": "SSOC capacity card with a donut and used/available amounts for one disk, mount point or host's memory. Keep the same component ID when moving from loading to ready or unavailable.",
-      "properties": {
-        "component": { "const": "ResourceUsageCard" },
-        "title": { "type": "string", "minLength": 1 },
-        "subtitle": { "type": "string", "description": "Host, mount point, sampling time or reason data is unavailable." },
-        "state": { "enum": ["loading", "ready", "unavailable"] },
-        "used": { "type": "number", "minimum": 0 },
-        "available": { "type": "number", "minimum": 0 },
-        "unit": { "type": "string", "minLength": 1, "description": "One unit shared by used and available, e.g. GiB." },
-        "tone": { "enum": ["neutral", "success", "warning", "danger"], "description": "Use a non-neutral tone only when a known business threshold applies." }
-      },
-      "required": ["component", "title", "state"],
-      "if": { "properties": { "state": { "const": "ready" } } },
-      "then": { "required": ["used", "available", "unit"] }
-    },
-    "DeviceStatusOverview": {
-      "type": "object",
-      "description": "查看设备当前在线和离线情况时的首选模板：自带指标、分布条和可一键继续的查询选项。不用于历史连接次数。在线、离线和其他状态必须来自同一次查询范围，互不重叠。",
-      "properties": {
-        "component": { "const": "DeviceStatusOverview" },
-        "scope": { "type": "string", "minLength": 1, "description": "用户能理解的实际统计范围，例如上海机房，不是数据库表达式。" },
-        "summary": { "type": "string", "description": "一条有帮助的结论或统计说明，不复读卡片上的数字。" },
-        "online": { "type": "integer", "minimum": 0, "description": "当前在线的设备数。" },
-        "offline": { "type": "integer", "minimum": 0, "description": "当前离线的设备数。" },
-        "other": { "type": "integer", "minimum": 0, "description": "实际统计到的其他状态数。未统计时省略，不归入离线。" },
-        "actions": {
-          "type": "array",
-          "maxItems": 2,
-          "uniqueItems": true,
-          "items": { "enum": ["showOffline", "recentDisconnects"] },
-          "description": "只列当前确实支持的下一步：showOffline 查看同范围离线设备；recentDisconnects 查看同范围近 7 天断开记录。无需再生成 Basic 按钮。"
-        }
-      },
-      "required": ["component", "scope", "online", "offline"]
     }
   },
   "$defs": {
@@ -363,12 +326,6 @@
         },
         {
           "$ref": "#/components/Table"
-        },
-        {
-          "$ref": "#/components/ResourceUsageCard"
-        },
-        {
-          "$ref": "#/components/DeviceStatusOverview"
         }
       ]
     },
