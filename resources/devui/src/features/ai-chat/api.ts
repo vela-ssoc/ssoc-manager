@@ -1,6 +1,6 @@
 import { getToken } from "@/lib/http"
 
-const CHAT_PATH = "/api/v3/sse/ai/run"
+const CHAT_PATH = "/api/v3/sse/ai-chat/run"
 
 export interface AgUiMessage {
   id: string
@@ -12,7 +12,7 @@ export interface AgUiMessage {
 export interface RunAgentInput {
   threadId: string
   runId: string
-  model?: string
+  model: string
   messages: AgUiMessage[]
   tools: unknown[]
   context: unknown[]
@@ -52,22 +52,33 @@ export async function streamAgent(
     throw new Error(await errorMessage(response))
   }
 
+  const contentType = response.headers.get("Content-Type")?.split(";", 1)[0].trim().toLowerCase()
+  if (contentType !== "text/event-stream") {
+    throw new Error("AI 服务未返回事件流")
+  }
+
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ""
 
-  for (;;) {
-    const { value, done } = await reader.read()
-    if (done) break
-    buffer += decoder.decode(value, { stream: true })
-    let index = buffer.indexOf("\n\n")
-    while (index >= 0) {
-      dispatch(buffer.slice(0, index), onEvent)
-      buffer = buffer.slice(index + 2)
-      index = buffer.indexOf("\n\n")
+  try {
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      let separator = /\r?\n\r?\n/.exec(buffer)
+      while (separator) {
+        dispatch(buffer.slice(0, separator.index), onEvent)
+        buffer = buffer.slice(separator.index + separator[0].length)
+        separator = /\r?\n\r?\n/.exec(buffer)
+      }
     }
+  } catch (error) {
+    await reader.cancel().catch(() => undefined)
+    throw error
+  } finally {
+    reader.releaseLock()
   }
-  if (buffer.trim()) dispatch(buffer, onEvent)
 }
 
 function dispatch(chunk: string, onEvent: AgUiHandler) {

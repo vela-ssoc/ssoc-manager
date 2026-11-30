@@ -55,10 +55,9 @@ function themeStyle(isDark: boolean): CSSProperties {
     "--a2ui-color-border": "var(--border)",
     "--a2ui-color-input": "var(--background)",
     "--a2ui-color-on-input": "var(--foreground)",
-    "--a2ui-border-radius": "0.75rem",
+    "--a2ui-border-radius": "var(--radius)",
     "--a2ui-border-width": "1px",
-    "--a2ui-border":
-      "1px solid color-mix(in srgb, var(--border) 75%, transparent)",
+    "--a2ui-border": "1px solid var(--border)",
     "--a2ui-font-family-title": "inherit",
     "--a2ui-font-family-monospace": "var(--font-family)",
     "--a2ui-font-size": "0.8125rem",
@@ -72,20 +71,16 @@ function themeStyle(isDark: boolean): CSSProperties {
     "--a2ui-text-a-font-weight": "500",
     "--a2ui-label-font-size": "0.6875rem",
     "--a2ui-label-font-weight": "600",
-    "--a2ui-card-background":
-      "radial-gradient(140% 120% at 100% 0%, color-mix(in srgb, var(--primary) 7%, transparent) 0%, transparent 55%), linear-gradient(180deg, color-mix(in srgb, var(--primary) 4%, var(--card)) 0%, var(--card) 5rem)",
-    "--a2ui-card-border":
-      "1px solid color-mix(in srgb, var(--border) 75%, transparent)",
+    "--a2ui-card-background": "var(--card)",
+    "--a2ui-card-border": "1px solid var(--border)",
     "--a2ui-card-border-radius": "var(--radius)",
-    "--a2ui-card-padding": "0.625rem",
-    "--a2ui-card-margin": "0",
-    "--a2ui-card-box-shadow":
-      "0 1px 2px 0 rgb(0 0 0 / 0.04), 0 18px 40px -30px rgb(0 0 0 / 0.45)",
+    "--a2ui-card-padding": "0.5rem",
+    "--a2ui-card-margin": "0.25rem 0",
+    "--a2ui-card-box-shadow": "none",
     "--a2ui-button-border-radius": "var(--radius)",
-    "--a2ui-button-border":
-      "1px solid color-mix(in srgb, var(--border) 80%, transparent)",
+    "--a2ui-button-border": "1px solid var(--border)",
     "--a2ui-button-padding": "0.3125rem 0.5625rem",
-    "--a2ui-button-margin": "0",
+    "--a2ui-button-margin": "0.125rem 0",
     "--a2ui-button-font-weight": "600",
     "--a2ui-textfield-border": "1px solid var(--input)",
     "--a2ui-textfield-border-radius": "var(--radius)",
@@ -97,7 +92,7 @@ function themeStyle(isDark: boolean): CSSProperties {
     "--a2ui-checkbox-gap": "0.375rem",
     "--a2ui-checkbox-margin": "0",
     "--a2ui-checkbox-color-error": "var(--destructive)",
-    "--a2ui-choicepicker-chip-border-radius": "999px",
+    "--a2ui-choicepicker-chip-border-radius": "var(--radius)",
     "--a2ui-choicepicker-chip-padding": "0.1875rem 0.5rem",
     "--a2ui-choicepicker-chip-background": "var(--muted)",
     "--a2ui-choicepicker-chip-background-selected": "var(--primary)",
@@ -110,24 +105,24 @@ function themeStyle(isDark: boolean): CSSProperties {
     "--a2ui-slider-color-error": "var(--destructive)",
     "--a2ui-divider-border":
       "1px solid color-mix(in srgb, var(--border) 65%, transparent)",
-    "--a2ui-divider-spacing": "0.5rem",
+    "--a2ui-divider-spacing": "0.375rem",
     "--a2ui-list-padding": "0",
-    "--a2ui-list-gap": "0.375rem",
-    "--a2ui-row-gap": "0.5rem",
-    "--a2ui-column-gap": "0.5rem",
+    "--a2ui-list-gap": "0.25rem",
+    "--a2ui-row-gap": "0.375rem",
+    "--a2ui-column-gap": "0.375rem",
     "--a2ui-tabs-border": "none",
     "--a2ui-tabs-header-background": "transparent",
     "--a2ui-tabs-header-background-active": "transparent",
     "--a2ui-tabs-header-color": "var(--muted-foreground)",
     "--a2ui-tabs-header-color-active": "var(--foreground)",
-    "--a2ui-tabs-content-padding": "0.75rem 0 0",
+    "--a2ui-tabs-content-padding": "0.5rem 0 0",
     "--a2ui-modal-background": "var(--card)",
     "--a2ui-modal-border-radius": "var(--radius)",
     "--a2ui-modal-padding": "1rem",
     "--a2ui-modal-box-shadow":
-      "0 24px 60px -20px rgb(0 0 0 / 0.45), 0 2px 8px rgb(0 0 0 / 0.08)",
+      "0 8px 24px -16px rgb(0 0 0 / 0.4)",
     "--a2ui-modal-backdrop-bg": "rgb(0 0 0 / 0.45)",
-    "--a2ui-image-border-radius": "0.75rem",
+    "--a2ui-image-border-radius": "var(--radius)",
   } as CSSProperties
 }
 
@@ -265,10 +260,13 @@ function normalizeMessage(
   }
 
   const create = record.createSurface as Record<string, unknown> | undefined
-  if (create && Array.isArray(create.components)) {
+  if (create) {
     next.createSurface = {
       ...create,
-      components: normalizeComponents(create.components),
+      catalogId: create.catalogId ?? chatBasicCatalog.id,
+      ...(Array.isArray(create.components)
+        ? { components: normalizeComponents(create.components) }
+        : {}),
     }
   }
 
@@ -334,13 +332,19 @@ function isDetailMessage(messages: AgentToRendererMessage[]) {
   })
 }
 
-export function A2uiMessages({
-  messages,
-  onAction,
-}: {
+interface A2uiMessagesProps {
   messages: AgentToRendererMessage[]
   onAction?: (action: ActionPayload) => void
-}) {
+}
+
+export function A2uiMessages({ messages, onAction }: A2uiMessagesProps) {
+  return <ReactA2uiMessages messages={messages} onAction={onAction} />
+}
+
+function ReactA2uiMessages({
+  messages,
+  onAction,
+}: A2uiMessagesProps) {
   const actionRef = useRef(onAction)
   const [processor] = useState(
     // eslint-disable-next-line react-hooks/refs
@@ -392,7 +396,7 @@ export function A2uiMessages({
     >
       <div
         className={cn(
-          "a2ui-surface flex flex-col gap-2",
+          "a2ui-surface flex flex-col gap-1.5",
           isAlertsMessage(messages) && "a2ui-alerts",
           isDetailMessage(messages) && "a2ui-detail"
         )}

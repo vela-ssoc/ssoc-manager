@@ -1,22 +1,37 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  AudioLines,
+  Brain,
   Bot,
+  FileQuestion,
+  FileText,
+  Image as ImageIcon,
+  Check,
   Eye,
   EyeOff,
+  Layers,
   ListChecks,
   Loader2,
   MessageSquareText,
   Pencil,
   Plus,
   Power,
+  Paperclip,
   RefreshCw,
   Save,
+  Search,
   Server,
   Trash2,
   Wand2,
+  Wrench,
   X,
+  Type,
+  Video,
+  type LucideIcon,
 } from "lucide-react"
 import { z } from "zod"
 
@@ -55,8 +70,13 @@ import { cn } from "@/lib/utils"
 import { aiChatModelApi } from "@/features/ai-chat-model/api"
 import { aiChatSkillApi } from "@/features/ai-chat-skill/api"
 import type {
+  AIChatModelEntry,
   AIChatModelConfig,
   AIChatModelForm,
+  AIChatModelProtocol,
+  AIModelInfo,
+  AIModelModalities,
+  UpstreamModelCandidate,
 } from "@/features/ai-chat-model/types"
 import type { AIChatSkill } from "@/features/ai-chat-skill/types"
 
@@ -138,6 +158,18 @@ function validateSkillContent(content: string) {
 }
 
 type UpstreamSort = "upstream" | "name-asc" | "name-desc"
+type ModelCapabilityFilter = "vision" | "reasoning" | "tools" | "attachments"
+
+const MODEL_FILTER_OPTIONS: {
+  value: ModelCapabilityFilter
+  label: string
+  icon: LucideIcon
+}[] = [
+  { value: "vision", label: "视觉", icon: Eye },
+  { value: "reasoning", label: "推理", icon: Brain },
+  { value: "tools", label: "工具调用", icon: Wrench },
+  { value: "attachments", label: "附件", icon: Paperclip },
+]
 
 const UPSTREAM_SORT_OPTIONS: { value: UpstreamSort; label: string }[] = [
   { value: "name-asc", label: "名称升序" },
@@ -149,6 +181,164 @@ function compareModel(a: string, b: string) {
   return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })
 }
 
+function modelLookupName(name: string) {
+  return name.replace(/^(?:Private-|Self-)/, "")
+}
+
+function isInternalModel(name: string) {
+  return /^(?:Private-|Self-)/.test(name)
+}
+
+function emptyModelEntry(name: string): AIChatModelEntry {
+  return {
+    name,
+    protocol: "chat-completions",
+    internal: isInternalModel(name),
+    description: "",
+    tool_call: false,
+    modalities: null,
+    limit: null,
+    last_updated: "",
+    release_date: "",
+  }
+}
+
+function modelEntryWithInfo(name: string, info?: AIModelInfo): AIChatModelEntry {
+  const entry = emptyModelEntry(name)
+  if (!info) return entry
+  return {
+    ...entry,
+    description: info.description,
+    family: info.family ?? "",
+    tool_call: info.tool_call,
+    modalities: info.modalities ?? null,
+    limit: info.limit ?? null,
+    last_updated: info.last_updated ?? "",
+    release_date: info.release_date ?? "",
+  }
+}
+
+const MODEL_PROTOCOLS: { value: AIChatModelProtocol; label: string }[] = [
+  { value: "chat-completions", label: "Chat Completions" },
+  { value: "responses", label: "Responses" },
+  { value: "anthropic", label: "Anthropic" },
+]
+
+const MODALITY_ICONS: Record<string, { label: string; icon: LucideIcon }> = {
+  text: { label: "文本", icon: Type },
+  image: { label: "图像", icon: ImageIcon },
+  audio: { label: "音频", icon: AudioLines },
+  video: { label: "视频", icon: Video },
+  pdf: { label: "PDF", icon: FileText },
+}
+
+function ModelModalities({
+  modalities,
+}: {
+  modalities?: AIModelModalities | null
+}) {
+  if (!modalities) return null
+
+  const groups = [
+    {
+      label: "输入",
+      Icon: ArrowDownToLine,
+      values: modalities.input ?? [],
+    },
+    {
+      label: "输出",
+      Icon: ArrowUpFromLine,
+      values: modalities.output ?? [],
+    },
+  ]
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {groups.map(({ label, Icon: DirectionIcon, values }) => (
+        <div
+          key={label}
+          className="bg-muted/20 inline-flex items-center gap-1 rounded-md border px-1.5 py-1"
+        >
+          <span className="text-muted-foreground inline-flex items-center gap-1 text-[10px]">
+            <DirectionIcon className="size-3" /> {label}
+          </span>
+          {values.map((value) => {
+            const modality = MODALITY_ICONS[value.toLowerCase()]
+            const Icon = modality?.icon ?? FileQuestion
+            return (
+              <TooltipHint
+                key={`${label}-${value}`}
+                content={`${label}：${modality?.label ?? value}`}
+              >
+                <span
+                  tabIndex={0}
+                  className="text-foreground/80 inline-flex size-5 items-center justify-center rounded"
+                >
+                  <Icon className="size-3.5" />
+                </span>
+              </TooltipHint>
+            )
+          })}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function CapabilityMark({
+  icon: Icon,
+  label,
+}: {
+  icon: LucideIcon
+  label: string
+}) {
+  return (
+    <TooltipHint content={label}>
+      <span
+        tabIndex={0}
+        className="bg-muted/50 text-muted-foreground inline-flex size-6 items-center justify-center rounded-md border"
+      >
+        <Icon className="size-3.5" />
+      </span>
+    </TooltipHint>
+  )
+}
+
+function formatContextWindow(tokens: number) {
+  if (tokens >= 1_000_000) {
+    return `${(tokens / 1_000_000).toLocaleString(undefined, { maximumFractionDigits: 1 })}M`
+  }
+  if (tokens >= 1_000) {
+    return `${(tokens / 1_000).toLocaleString(undefined, { maximumFractionDigits: 1 })}K`
+  }
+  return tokens.toLocaleString()
+}
+
+function ContextWindow({
+  tokens,
+  compact = false,
+}: {
+  tokens: number
+  compact?: boolean
+}) {
+  return (
+    <TooltipHint content={`${tokens.toLocaleString()} tokens`}>
+      <span
+        className={cn(
+          "bg-muted/20 inline-flex items-center gap-1.5 rounded-md border text-[10px]",
+          compact ? "px-1.5 py-1" : "px-2 py-1"
+        )}
+      >
+        <Layers className="text-muted-foreground size-3.5" />
+        {!compact && <span className="text-muted-foreground">上下文窗口</span>}
+        <span className="font-medium tabular-nums">
+          {formatContextWindow(tokens)}{compact ? "" : " tokens"}
+        </span>
+      </span>
+    </TooltipHint>
+  )
+}
+
 export function AIChatModelPage() {
   const [config, setConfig] = useState<AIChatModelConfig | null>(null)
   const [form, setForm] = useState<AIChatModelForm>(emptyForm)
@@ -158,9 +348,20 @@ export function AIChatModelPage() {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [showKey, setShowKey] = useState(false)
   const [modelInput, setModelInput] = useState("")
-  const [upstream, setUpstream] = useState<string[]>([])
+  const [upstreamQuery, setUpstreamQuery] = useState("")
+  const [catalogFilters, setCatalogFilters] = useState<
+    Set<ModelCapabilityFilter>
+  >(() => new Set())
+  const upstreamRequestId = useRef(0)
+  const [upstream, setUpstream] = useState<UpstreamModelCandidate[]>([])
   const [upstreamSort, setUpstreamSort] = useState<UpstreamSort>("name-asc")
   const [fetchingModels, setFetchingModels] = useState(false)
+  const [fetchingUpstreamInfo, setFetchingUpstreamInfo] = useState(false)
+  const [loadingModelInfo, setLoadingModelInfo] = useState<Set<string>>(
+    () => new Set()
+  )
+  const modelInfoQueue = useRef(new Map<string, Set<string>>())
+  const modelInfoTimer = useRef<number | null>(null)
   const [skills, setSkills] = useState<AIChatSkill[]>([])
   const [skillsLoading, setSkillsLoading] = useState(true)
   const [skillOpen, setSkillOpen] = useState(false)
@@ -177,11 +378,53 @@ export function AIChatModelPage() {
     const list = [...upstream]
     list.sort(
       upstreamSort === "name-asc"
-        ? compareModel
-        : (a, b) => compareModel(b, a)
+        ? (a, b) => compareModel(a.name, b.name)
+        : (a, b) => compareModel(b.name, a.name)
     )
     return list
   }, [upstream, upstreamSort])
+
+  const filteredUpstream = useMemo(() => {
+    const query = upstreamQuery.trim().toLocaleLowerCase()
+    return sortedUpstream.filter((candidate) => {
+      const info = candidate.info
+      if (
+        query &&
+        !`${candidate.name} ${info?.organization ?? ""}`
+          .toLocaleLowerCase()
+          .includes(query)
+      ) {
+        return false
+      }
+      if (catalogFilters.has("vision")) {
+        const modalities = [
+          ...(info?.modalities?.input ?? []),
+          ...(info?.modalities?.output ?? []),
+        ].map((value) => value.toLowerCase())
+        if (!modalities.includes("image") && !modalities.includes("video")) {
+          return false
+        }
+      }
+      if (catalogFilters.has("reasoning") && !info?.reasoning) return false
+      if (catalogFilters.has("tools") && !info?.tool_call) return false
+      if (catalogFilters.has("attachments") && !info?.attachment) return false
+      return true
+    })
+  }, [catalogFilters, sortedUpstream, upstreamQuery])
+
+  const upstreamGroups = useMemo(() => {
+    const groups = new Map<string, UpstreamModelCandidate[]>()
+    for (const candidate of filteredUpstream) {
+      const organization = candidate.info?.organization || "其他模型"
+      const models = groups.get(organization) ?? []
+      models.push(candidate)
+      groups.set(organization, models)
+    }
+    return Array.from(groups, ([organization, models]) => ({
+      organization,
+      models,
+    }))
+  }, [filteredUpstream])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -248,6 +491,8 @@ export function AIChatModelPage() {
     setShowKey(false)
     setModelInput("")
     setUpstream([])
+    setUpstreamQuery("")
+    setCatalogFilters(new Set())
     setUpstreamSort("name-asc")
     setEditing(true)
   }
@@ -258,63 +503,219 @@ export function AIChatModelPage() {
     setShowKey(false)
     setModelInput("")
     setUpstream([])
+    setUpstreamQuery("")
+    setCatalogFilters(new Set())
     setUpstreamSort("name-asc")
     setEditing(false)
   }
 
-  const addModel = (value: string) => {
+  const addModel = (value: string, info?: AIModelInfo) => {
     const model = value.trim()
-    if (!model) return
+    if (!model || form.models.some((entry) => entry.name === model)) return
+    const entry = modelEntryWithInfo(model, info)
     setForm((prev) =>
-      prev.models.includes(model)
+      prev.models.some((item) => item.name === model)
         ? prev
-        : { ...prev, models: [...prev.models, model] }
+        : { ...prev, models: [...prev.models, entry] }
     )
     setModelInput("")
     clearError("models")
+
+    const lookupName = modelLookupName(model).toLowerCase()
+    if (!lookupName) return
+
+    const queuedNames = modelInfoQueue.current.get(lookupName) ?? new Set()
+    queuedNames.add(model)
+    modelInfoQueue.current.set(lookupName, queuedNames)
+    setLoadingModelInfo((prev) => new Set(prev).add(model))
+    if (modelInfoTimer.current !== null) {
+      window.clearTimeout(modelInfoTimer.current)
+    }
+    modelInfoTimer.current = window.setTimeout(() => {
+      const batch = new Map(
+        Array.from(modelInfoQueue.current, ([name, names]) => [
+          name,
+          Array.from(names),
+        ])
+      )
+      modelInfoQueue.current.clear()
+      modelInfoTimer.current = null
+      if (!batch.size) return
+      void aiChatModelApi
+        .modelInfo(Array.from(batch.keys()))
+        .then((data) => {
+          for (const [lookupName, names] of batch) {
+            const info = (data.records ?? []).find(
+              (record) => record.model_name.toLowerCase() === lookupName
+            )
+            if (!info) continue
+            setForm((prev) => ({
+              ...prev,
+              models: prev.models.map((item) =>
+                names.includes(item.name)
+                  ? {
+                    ...modelEntryWithInfo(item.name, info),
+                    protocol: item.protocol,
+                    internal: item.internal,
+                  }
+                  : item
+              ),
+            }))
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          setLoadingModelInfo((prev) => {
+            const next = new Set(prev)
+            for (const names of batch.values()) {
+              for (const name of names) next.delete(name)
+            }
+            return next
+          })
+        })
+    }, 250)
   }
 
-  const removeModel = (value: string) => {
+  const removeModel = (name: string) => {
+    for (const [lookupName, names] of modelInfoQueue.current) {
+      names.delete(name)
+      if (!names.size) modelInfoQueue.current.delete(lookupName)
+    }
+    setLoadingModelInfo((prev) => {
+      if (!prev.has(name)) return prev
+      const next = new Set(prev)
+      next.delete(name)
+      return next
+    })
     setForm((prev) => ({
       ...prev,
-      models: prev.models.filter((model) => model !== value),
+      models: prev.models.filter((model) => model.name !== name),
     }))
   }
 
-  const fetchUpstream = async () => {
+  const updateModelProtocol = (
+    name: string,
+    protocol: AIChatModelProtocol
+  ) => {
+    setForm((prev) => ({
+      ...prev,
+      models: prev.models.map((model) =>
+        model.name === name ? { ...model, protocol } : model
+      ),
+    }))
+  }
+
+  const fetchUpstream = useCallback(async (silent = false) => {
     const parsed = schema
       .pick({ base_url: true, api_key: true })
       .safeParse({ base_url: form.base_url, api_key: form.api_key })
     if (!parsed.success) {
-      setErrors(collectErrors(parsed.error))
+      if (!silent) setErrors(collectErrors(parsed.error))
       return
     }
 
+    const requestId = ++upstreamRequestId.current
     setFetchingModels(true)
+    setFetchingUpstreamInfo(false)
+    setUpstream([])
+    setUpstreamQuery("")
     try {
       const data = await aiChatModelApi.listModels(
         parsed.data.base_url,
         parsed.data.api_key
       )
+      if (upstreamRequestId.current !== requestId) return
       const ids = Array.from(
         new Set((data.data ?? []).map((item) => item.id).filter(Boolean))
       )
-      setUpstream(ids)
-      if (!ids.length) {
+      setUpstream(ids.map((name) => ({ name })))
+      setUpstreamQuery("")
+      if (!ids.length && !silent) {
         toast.error("上游没有返回可用的模型")
+        return
       }
-    } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "获取上游模型列表失败"
+
+      const lookupNames = Array.from(
+        new Set(
+          ids
+            .map((name) => modelLookupName(name).toLowerCase())
+            .filter(Boolean)
+        )
       )
+      if (!lookupNames.length) return
+
+      setFetchingUpstreamInfo(true)
+      const batches = Array.from(
+        { length: Math.ceil(lookupNames.length / 1000) },
+        (_, index) => lookupNames.slice(index * 1000, (index + 1) * 1000)
+      )
+      const records = (
+        await Promise.all(
+          batches.map((names) =>
+            aiChatModelApi
+              .modelInfo(names)
+              .then((result) => result.records ?? [])
+              .catch(() => [])
+          )
+        )
+      ).flat()
+      if (upstreamRequestId.current !== requestId) return
+
+      const infoByName = new Map(
+        records.map((record) => [record.model_name.toLowerCase(), record])
+      )
+      setUpstream(
+        ids.map((name) => ({
+          name,
+          info: infoByName.get(modelLookupName(name).toLowerCase()),
+        }))
+      )
+      setFetchingUpstreamInfo(false)
+    } catch (err) {
+      if (upstreamRequestId.current === requestId && !silent) {
+        toast.error(
+          err instanceof Error ? err.message : "获取上游模型列表失败"
+        )
+      }
     } finally {
-      setFetchingModels(false)
+      if (upstreamRequestId.current === requestId) {
+        setFetchingModels(false)
+        setFetchingUpstreamInfo(false)
+      }
     }
-  }
+  }, [form.api_key, form.base_url])
+
+  useEffect(() => {
+    if (!editing) return
+    const parsed = schema
+      .pick({ base_url: true, api_key: true })
+      .safeParse({ base_url: form.base_url, api_key: form.api_key })
+    if (!parsed.success) {
+      setUpstream([])
+      setFetchingModels(false)
+      setFetchingUpstreamInfo(false)
+      return
+    }
+
+    const timeout = window.setTimeout(() => {
+      void fetchUpstream(true)
+    }, 700)
+    return () => {
+      window.clearTimeout(timeout)
+      upstreamRequestId.current += 1
+      setFetchingModels(false)
+      setFetchingUpstreamInfo(false)
+    }
+  }, [editing, fetchUpstream, form.api_key, form.base_url])
 
   const save = async () => {
     const models = Array.from(
-      new Set(form.models.map((model) => model.trim()).filter(Boolean))
+      new Map(
+        form.models
+          .map((model) => ({ ...model, name: model.name.trim() }))
+          .filter((model) => model.name)
+          .map((model) => [model.name, model])
+      ).values()
     )
     if (!models.length) {
       setErrors({ models: "至少添加一个模型" })
@@ -343,6 +744,7 @@ export function AIChatModelPage() {
       toast.success("聊天模型配置已保存")
       setShowKey(false)
       setUpstream([])
+      setUpstreamQuery("")
       setEditing(false)
       await load()
     } catch (err) {
@@ -494,8 +896,17 @@ export function AIChatModelPage() {
                 >
                   <X /> 取消
                 </Button>
-                <Button size="sm" disabled={saving} onClick={() => void save()}>
-                  <Save /> {saving ? "保存中…" : "保存"}
+                <Button
+                  size="sm"
+                  disabled={saving || loadingModelInfo.size > 0}
+                  onClick={() => void save()}
+                >
+                  <Save />
+                  {saving
+                    ? "保存中…"
+                    : loadingModelInfo.size > 0
+                      ? "获取模型信息中…"
+                      : "保存"}
                 </Button>
               </>
             ) : (
@@ -647,7 +1058,9 @@ export function AIChatModelPage() {
               icon={ListChecks}
               title="可用模型"
               description={
-                editing ? "至少添加一个模型" : "AI 助手可使用的模型"
+                editing
+                  ? "服务地址和 API Key 填写完成后自动获取上游模型，点击即可添加"
+                  : "AI 助手可使用的模型"
               }
               actions={
                 editing ? (
@@ -661,17 +1074,341 @@ export function AIChatModelPage() {
                     <RefreshCw
                       className={cn(fetchingModels && "animate-spin")}
                     />
-                    {fetchingModels ? "获取中…" : "获取上游模型"}
+                    {fetchingModels
+                      ? fetchingUpstreamInfo
+                        ? "查询模型资料…"
+                        : "获取上游列表…"
+                      : "刷新上游列表"}
                   </Button>
                 ) : undefined
               }
             >
               {editing ? (
                 <div className="grid gap-3 p-4">
+                  {upstream.length > 0 ? (
+                    <div className="grid gap-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-muted-foreground text-xs">
+                          上游目录
+                          <span className="text-foreground ml-1.5 font-medium tabular-nums">
+                            {filteredUpstream.length}
+                          </span>
+                          <span className="ml-1">/ {upstream.length}</span>
+                        </span>
+                        <Select
+                          value={upstreamSort}
+                          onValueChange={(value) =>
+                            setUpstreamSort(value as UpstreamSort)
+                          }
+                        >
+                          <SelectTrigger
+                            size="sm"
+                            className="text-muted-foreground hover:bg-accent/60 data-[size=sm]:h-7 h-7 gap-1 border-0 bg-transparent px-2 text-[11px] shadow-none focus-visible:ring-1 [&_svg]:size-3"
+                            aria-label="上游模型排序方式"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent align="end" className="min-w-28">
+                            {UPSTREAM_SORT_OPTIONS.map((option) => (
+                              <SelectItem
+                                key={option.value}
+                                value={option.value}
+                                className="text-xs"
+                              >
+                                {option.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="relative">
+                        <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2" />
+                        <Input
+                          value={upstreamQuery}
+                          placeholder="搜索模型名称或厂商"
+                          className="h-8 pl-9 text-xs"
+                          onChange={(event) =>
+                            setUpstreamQuery(event.target.value)
+                          }
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-muted-foreground mr-1 text-[10px]">
+                          能力筛选
+                        </span>
+                        {MODEL_FILTER_OPTIONS.map((filter) => {
+                          const active = catalogFilters.has(filter.value)
+                          const Icon = filter.icon
+                          return (
+                            <button
+                              key={filter.value}
+                              type="button"
+                              aria-pressed={active}
+                              className={cn(
+                                "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[10px] transition-colors",
+                                active
+                                  ? "border-primary/40 bg-primary/10 text-primary"
+                                  : "text-muted-foreground hover:bg-accent/60"
+                              )}
+                              onClick={() =>
+                                setCatalogFilters((prev) => {
+                                  const next = new Set(prev)
+                                  if (next.has(filter.value)) {
+                                    next.delete(filter.value)
+                                  } else {
+                                    next.add(filter.value)
+                                  }
+                                  return next
+                                })
+                              }
+                            >
+                              <Icon className="size-3" />
+                              {filter.label}
+                            </button>
+                          )
+                        })}
+                      </div>
+                      <div className="max-h-80 overflow-y-auto rounded-md border bg-card">
+                        {upstreamGroups.length > 0 ? (
+                          upstreamGroups.map((group) => (
+                            <div key={group.organization}>
+                              <div className="bg-muted/50 text-muted-foreground sticky top-0 z-10 flex items-center justify-between border-b px-3 py-1.5 text-[10px] font-medium">
+                                <span>{group.organization}</span>
+                                <span className="tabular-nums">
+                                  {group.models.length}
+                                </span>
+                              </div>
+                              <div className="divide-y">
+                                {group.models.map((candidate) => {
+                                  const added = form.models.some(
+                                    (entry) => entry.name === candidate.name
+                                  )
+                                  const Icon = added ? Check : Plus
+                                  return (
+                                    <button
+                                      key={candidate.name}
+                                      type="button"
+                                      disabled={added}
+                                      className={cn(
+                                        "group flex w-full min-w-0 items-center gap-3 px-3 py-2.5 text-left transition-colors",
+                                        added
+                                          ? "bg-primary/5"
+                                          : "hover:bg-accent/50"
+                                      )}
+                                      onClick={() => {
+                                        const entry = modelEntryWithInfo(
+                                          candidate.name,
+                                          candidate.info
+                                        )
+                                        setForm((prev) =>
+                                          prev.models.some(
+                                            (model) =>
+                                              model.name === candidate.name
+                                          )
+                                            ? prev
+                                            : {
+                                              ...prev,
+                                              models: [...prev.models, entry],
+                                            }
+                                        )
+                                        clearError("models")
+                                      }}
+                                    >
+                                      <span className="bg-muted/60 text-muted-foreground flex size-7 shrink-0 items-center justify-center rounded-full">
+                                        <Bot className="size-3.5" />
+                                      </span>
+                                      <span className="min-w-0 flex-1">
+                                        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                          <span className="truncate font-mono text-xs font-medium">
+                                            {candidate.name}
+                                          </span>
+                                          {isInternalModel(candidate.name) && (
+                                            <span className="text-muted-foreground rounded-full border px-2 py-0.5 text-[9px]">
+                                              内部模型
+                                            </span>
+                                          )}
+                                          {candidate.info?.family && (
+                                            <span className="text-muted-foreground text-[10px]">
+                                              {candidate.info.family}
+                                            </span>
+                                          )}
+                                        </span>
+                                      </span>
+                                      <span className="flex shrink-0 items-center gap-1.5">
+                                        {candidate.info?.limit && (
+                                          <ContextWindow
+                                            tokens={candidate.info.limit.context}
+                                            compact
+                                          />
+                                        )}
+                                        {candidate.info?.modalities && (
+                                          <ModelModalities
+                                            modalities={candidate.info.modalities}
+                                          />
+                                        )}
+                                        {candidate.info?.reasoning && (
+                                          <CapabilityMark
+                                            icon={Brain}
+                                            label="支持推理"
+                                          />
+                                        )}
+                                        {candidate.info?.tool_call && (
+                                          <CapabilityMark
+                                            icon={Wrench}
+                                            label="支持工具调用"
+                                          />
+                                        )}
+                                        {candidate.info?.attachment && (
+                                          <CapabilityMark
+                                            icon={Paperclip}
+                                            label="支持附件"
+                                          />
+                                        )}
+                                        <Icon
+                                          className={cn(
+                                            "size-4",
+                                            added
+                                              ? "text-primary"
+                                              : "text-muted-foreground group-hover:text-foreground"
+                                          )}
+                                        />
+                                      </span>
+                                    </button>
+                                  )
+                                })}
+                              </div>
+                            </div>
+                          ))
+                        ) : (
+                          <div className="text-muted-foreground px-4 py-8 text-center text-xs">
+                            没有符合条件的模型
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-muted-foreground flex min-h-20 items-center justify-center rounded-md border border-dashed px-4 py-3 text-center text-xs">
+                      {fetchingModels
+                        ? "正在获取上游模型列表…"
+                        : form.base_url && form.api_key
+                          ? "暂未获取到模型列表，可刷新列表或手动添加模型。"
+                          : "填写有效的服务地址和 API Key 后，将自动获取上游模型列表。"}
+                    </div>
+                  )}
+
+                  <div className="grid gap-2">
+                    <div className="text-xs font-medium">
+                      已选择模型（{form.models.length}）
+                    </div>
+                    <div className="grid max-h-80 gap-2 overflow-y-auto">
+                      {form.models.map((model) => (
+                        <div
+                          key={model.name}
+                          className="grid gap-3 rounded-md border bg-card p-3"
+                        >
+                          <div className="flex min-w-0 items-start justify-between gap-2">
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <span className="bg-primary/10 text-primary flex size-8 shrink-0 items-center justify-center rounded-md">
+                                <Bot className="size-4" />
+                              </span>
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="truncate font-mono text-xs font-medium">
+                                    {model.name}
+                                  </span>
+                                  {model.internal && (
+                                    <span className="text-muted-foreground rounded border px-1.5 py-0.5 text-[9px]">
+                                      内部模型
+                                    </span>
+                                  )}
+                                </div>
+                                {model.family && (
+                                  <span className="text-muted-foreground mt-0.5 block truncate text-[10px]">
+                                    {model.family}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <Select
+                                value={model.protocol}
+                                onValueChange={(value) =>
+                                  updateModelProtocol(
+                                    model.name,
+                                    value as AIChatModelProtocol
+                                  )
+                                }
+                              >
+                                <SelectTrigger
+                                  size="sm"
+                                  className="h-7 w-36 text-[11px]"
+                                  aria-label={`${model.name} 协议`}
+                                >
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent align="end">
+                                  {MODEL_PROTOCOLS.map((protocol) => (
+                                    <SelectItem
+                                      key={protocol.value}
+                                      value={protocol.value}
+                                      className="text-xs"
+                                    >
+                                      {protocol.label}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                              <button
+                                type="button"
+                                aria-label={`移除模型 ${model.name}`}
+                                className="text-muted-foreground hover:text-destructive flex size-7 items-center justify-center rounded"
+                                onClick={() => removeModel(model.name)}
+                              >
+                                <X className="size-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                          {(model.modalities ||
+                            model.limit ||
+                            model.tool_call ||
+                            model.release_date ||
+                            model.last_updated) && (
+                            <div className="grid gap-2 border-t pt-2">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {model.limit && (
+                                  <ContextWindow tokens={model.limit.context} />
+                                )}
+                                {model.modalities && (
+                                  <ModelModalities
+                                    modalities={model.modalities}
+                                  />
+                                )}
+                              </div>
+                              <div className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-[10px]">
+                                {model.tool_call && <span>支持工具调用</span>}
+                                {model.release_date && (
+                                  <span>发布 {model.release_date}</span>
+                                )}
+                                {model.last_updated && (
+                                  <span>更新 {model.last_updated}</span>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                      {form.models.length === 0 && (
+                        <span className="text-muted-foreground text-xs">
+                          尚未选择模型
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
                   <div className="flex gap-2">
                     <Input
                       value={modelInput}
-                      placeholder="模型 ID，例如 deepseek-chat"
+                      placeholder="手动添加模型 ID（可选）"
                       onChange={(event) => setModelInput(event.target.value)}
                       onKeyDown={(event) => {
                         if (
@@ -691,108 +1428,52 @@ export function AIChatModelPage() {
                       <Plus /> 添加
                     </Button>
                   </div>
+                  <p className="text-muted-foreground text-[11px]">
+                    Private- / Self- 前缀会按原样保存并提交。
+                  </p>
                   <ConfigFieldError message={errors.models} />
-
-                  <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
-                    {form.models.map((model) => (
-                      <span
-                        key={model}
-                        className="bg-muted/60 inline-flex h-6 items-center gap-1 rounded-md border pr-1 pl-2 font-mono text-[11px]"
-                      >
-                        {model}
-                        <button
-                          type="button"
-                          aria-label={`移除模型 ${model}`}
-                          className="text-muted-foreground hover:text-destructive flex size-4 items-center justify-center rounded"
-                          onClick={() => removeModel(model)}
-                        >
-                          <X className="size-3" />
-                        </button>
-                      </span>
-                    ))}
-                    {form.models.length === 0 && (
-                      <span className="text-muted-foreground text-xs">
-                        暂无模型
-                      </span>
-                    )}
-                  </div>
-
-                  {upstream.length > 0 && (
-                    <div className="grid gap-2 rounded-md border bg-muted/20 p-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-medium">
-                          上游可用模型（{upstream.length}）
-                        </span>
-                        <div className="flex shrink-0 items-center gap-1">
-                          <Select
-                            value={upstreamSort}
-                            onValueChange={(value) =>
-                              setUpstreamSort(value as UpstreamSort)
-                            }
-                          >
-                            <SelectTrigger
-                              size="sm"
-                              className="text-muted-foreground hover:bg-accent/60 data-[size=sm]:h-6 h-6 gap-1 border-0 bg-transparent px-1.5 text-[11px] shadow-none focus-visible:ring-1 [&_svg]:size-3"
-                              aria-label="上游模型排序方式"
-                            >
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent align="end" className="min-w-28">
-                              {UPSTREAM_SORT_OPTIONS.map((option) => (
-                                <SelectItem
-                                  key={option.value}
-                                  value={option.value}
-                                  className="text-xs"
-                                >
-                                  {option.label}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          <button
-                            type="button"
-                            className="text-muted-foreground hover:text-foreground px-1 text-[11px]"
-                            onClick={() => setUpstream([])}
-                          >
-                            关闭
-                          </button>
-                        </div>
-                      </div>
-                      <div className="flex max-h-40 flex-wrap content-start gap-1.5 overflow-y-auto">
-                        {sortedUpstream.map((model) => {
-                          const added = form.models.includes(model)
-                          return (
-                            <button
-                              key={model}
-                              type="button"
-                              disabled={added}
-                              className={cn(
-                                "rounded-md border px-2 py-1 font-mono text-[11px] transition-colors",
-                                added
-                                  ? "bg-muted/40 text-muted-foreground cursor-default opacity-50"
-                                  : "hover:border-primary/40 hover:bg-primary/5"
-                              )}
-                              onClick={() => addModel(model)}
-                            >
-                              {model}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  )}
                 </div>
               ) : (
                 <div className="p-4">
                   {config?.models?.length ? (
-                    <div className="flex max-h-60 flex-wrap gap-1.5 overflow-y-auto">
+                    <div className="grid max-h-60 gap-2 overflow-y-auto">
                       {config.models.map((model) => (
-                        <span
-                          key={model}
-                          className="bg-muted/60 inline-flex h-6 items-center rounded-md border px-2 font-mono text-[11px]"
+                        <div
+                          key={model.name}
+                          className="grid gap-2 rounded-md border bg-card px-3 py-2.5"
                         >
-                          {model}
-                        </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-xs font-medium">
+                              {model.name}
+                            </span>
+                            {model.internal && (
+                              <span className="text-muted-foreground rounded border px-1.5 py-0.5 text-[9px]">
+                                内部模型
+                              </span>
+                            )}
+                            {model.family && (
+                              <span className="text-muted-foreground rounded border px-1.5 py-0.5 text-[9px]">
+                                {model.family}
+                              </span>
+                            )}
+                            <span className="text-muted-foreground rounded border px-1.5 py-0.5 text-[9px]">
+                              {MODEL_PROTOCOLS.find(
+                                (protocol) => protocol.value === model.protocol
+                              )?.label ?? model.protocol}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {model.limit && (
+                              <ContextWindow tokens={model.limit.context} />
+                            )}
+                            <ModelModalities modalities={model.modalities} />
+                          </div>
+                          {model.tool_call && (
+                            <span className="text-muted-foreground text-[10px]">
+                              支持工具调用
+                            </span>
+                          )}
+                        </div>
                       ))}
                     </div>
                   ) : (

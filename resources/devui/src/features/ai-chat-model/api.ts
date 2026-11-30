@@ -4,6 +4,7 @@ import type {
   AIChatModelConfig,
   AIChatModelForm,
   AIChatModelList,
+  AIModelInfoList,
   UpstreamModelList,
 } from "./types"
 
@@ -18,6 +19,10 @@ export const aiChatModelApi = {
 
   models() {
     return http.get<AIChatModelList>("/ai-chat-model/models")
+  },
+
+  modelInfo(names: string[]) {
+    return http.get<AIModelInfoList>("/ai-model", { name: names })
   },
 
   listModels(baseUrl: string, apiKey: string) {

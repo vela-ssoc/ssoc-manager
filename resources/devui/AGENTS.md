@@ -34,8 +34,8 @@
 ## 3. 常用命令
 
 ```bash
-npm run dev     # 开发（vite，端口 8087，/api 代理到 https://127.0.0.1:8081）
-npm run build   # tsc -b && vite build
+npm run dev     # 启动 Vite（端口 8087）
+npm run build   # 执行 tsc -b && vite build
 npm run lint    # eslint（必须 0 error）
 ```
 
@@ -395,15 +395,15 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
 
 ### AI 助手（AG-UI + A2UI，实验性）
 
-`POST /api/v3/sse/ai/run`（后端 `ssoc-manager/appv3/restapi/ai_chat.go`），前端封装
+`POST /api/v3/sse/ai-chat/run`（后端 `ssoc-manager/appv3/restapi/ai_chat.go`），前端封装
 `features/ai-chat/api.ts`，`/devui/ai-chat` 页面直接使用该接口。协议采用
 **AG-UI 1.0 传输 + A2UI 1.0 声明式 UI**：
 
-系统提示词按「强制 A2UI 规则 → 可用组件清单 → 管理员配置」拼接，组件 Schema 由模型按需查询。每轮正式回复只能通过 A2UI 画布交付；
-若模型只返回文本，后端在结束前将它放入 Basic `Text` 画布。
+系统提示词按「强制 A2UI 规则 → 可用组件清单 → 管理员配置」拼接，组件 Schema 由模型按需查询。前端仅渲染 A2UI 画布；
+当前后端不会将纯文本回复转换为画布。
 每张 Surface 绑定官方 Basic 或 CopilotKit Playground 子集中的一个目录，两者共用同一个工具和事件契约。
 
-- 请求头：`Accept: text/event-stream`、`Content-Type: application/json`，token 放 `Authorization`
+- 请求头：`Accept: text/event-stream`、`Cache-Control: no-cache`、`Content-Type: application/json`，token 放 `Authorization`
   （无 Scheme）。
 - 请求体是 AG-UI 标准 `RunAgentInput`（前端每次发送**完整对话历史**，`threadId` 即会话 ID）：
 
@@ -429,12 +429,14 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
   |---|---|---|
   | `RUN_STARTED` | `threadId` / `runId` | 运行开始 |
   | `ACTIVITY_SNAPSHOT` | `messageId` / `activityType` / `content` / `replace` | A2UI 载体 |
-  | `ACTIVITY_DELTA` | `messageId` / `activityType` / `patch` | 兼容旧增量事件；当前后端只发送完整快照 |
+  | `ACTIVITY_DELTA` | `messageId` / `activityType` / `patch` | 同一 run 内对已有 Surface 逐批追加操作 |
   | `RUN_FINISHED` | `threadId` / `runId` | 运行结束 |
   | `RUN_ERROR` | `message` / `code?` | 运行错误 |
 
-- 工具调用、参数、结果、推理和原始助手文本只留在 Agent 内部。若 `RUN_ERROR.code` 为
-  `CHAT_ERROR_SURFACE`，后端已发出 Basic 错误画布，前端不重复显示错误提示。
+- 后端发送 `RUN_STARTED`，正常结束时发送 `RUN_FINISHED`；失败时仍可能直接断流。没有终止事件而流结束时，若已收到画布，
+  前端保留画布及其摘要，并提示「服务端未确认本轮已完成」；若没收到画布，则提示没有画布或服务端错误详情。
+  前端将 `REASONING_MESSAGE_START` / `REASONING_MESSAGE_CONTENT` / `REASONING_MESSAGE_END` 渲染为折叠式思考区，
+  不把思考内容写入对话历史，也不渲染普通助手文本。若收到 `CHAT_ERROR_SURFACE` 且已有画布，前端不重复显示错误提示。
 
 - **A2UI 的官方 AG-UI 绑定**：`ACTIVITY_SNAPSHOT` + `activityType: "a2ui-surface"`，
   操作列表放在 `content.a2ui_operations`，`replace: true`。一条 snapshot 可以带多条 A2UI 消息。
@@ -455,8 +457,9 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
   与官方基本目录兼容：`Card / Column / Row / Text` 加上模板子节点（`children: {path, componentId}`）、
   `formatString` / `formatDate` 可以渲染官方天气卡片；但业务链路没有天气数据源与对应工具，
   模型无法自行产出这类画布，需要后端补充数据工具。
-  创建、更新、删除都走完整的 `ACTIVITY_SNAPSHOT`。同一 run 内同一个 `messageId` 的 snapshot 再次到达时，
-  前端替换该画布的操作并重建渲染器。旧的 `ACTIVITY_DELTA` 仍可将 `/a2ui_operations/-` 的新增操作追加到本轮画布：
+  每个 run 首次发送 Surface 或显式重建时使用 `ACTIVITY_SNAPSHOT`。快照是旧操作序列的追加时保留渲染器，
+  否则重建并重放快照。
+  后续更新和删除使用 `ACTIVITY_DELTA`，向 `/a2ui_operations/-` 追加操作，保留同一渲染器与未变更组件状态：
 
   ```json
   {
@@ -473,10 +476,13 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
   }
   ```
 
-- **A2UI 目录**：官方 Basic 定义由 SDK 提供；Playground 只注册 `Heading`、`Stat`、`Progress`、
-  `LineChart`、`BarChart`、`PieChart`。后端契约是 `agentic/a2uix/a2uixschema/copilotkit-subset-catalog.json`，
-  前端实现是 `features/ai-chat/playground-catalog.tsx`，只接受已实现的字面量属性。
-  `createSurface.catalogId` 可省略（默认 Basic）；显式目录 ID 必须匹配对应渲染器。
+- **A2UI 目录**：官方 Basic 定义由 SDK 提供；Playground 注册 `Column`、`Grid`、`Section` 布局组件，
+  `Heading`、`Stat`、`Progress`、`LineChart`、`BarChart`、`PieChart`、`Table`，以及本项目的 `ResourceUsageCard`
+  （容量构成）和 `DeviceStatusOverview`（当前设备状态、分布条和同范围的快捷查询）。同一个 Playground
+  Surface 可组合多个互补视图；布局由 `Column` / `Grid` / `Section` 组成，不能把 Basic 组件混入。
+  后端契约是 `agentic/a2uix/a2uixschema/copilotkit-subset-catalog.json`，
+  前端实现是 `features/ai-chat/playground-catalog.tsx`，只接受已实现的字面量属性和 `ChildList` 子组件引用；`Table` 使用静态 `columns` / `rows`，不支持动态绑定或子组件单元格。
+  新建 Surface 应显式填写所属目录 ID；Playground 布局与展示组件可在一个 Surface 内组合，Basic 组件需另建 Surface。
 - **UI 工具与组件**：`get_a2ui_components_schema` 供模型按需查组件定义；`agentic/a2uix/a2uixadk` 的
   `send_a2ui_json_to_client` 解析 A2UI v1.0 消息，按 Surface 聚合后通过 AG-UI 推送。
   当前发送工具尚未按 catalog 校验组件属性。
@@ -490,26 +496,26 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
   `a2ui_action_context`，提交动作会作为普通 user 文本交给模型。
 - **空状态**：不再有后端写死的 `/a2ui-demo` 演示命令；「生成示例仪表盘」按钮与四张建议卡片
   都只发送一条自然语言描述，由模型用 A2UI 画布回答（与 playground 的「Try one」一致）。
-- **画布按轮隔离**：同一个 `messageId` 只更新当前助手回复的 UI block，新一轮复用 ID 不会覆盖历史画布。
-  替换快照时 `revision + 1`，`A2uiMessages` 重新挂载并重放完整快照；成功轮次将画布摘要作为后续对话历史发送。
+- **同会话跨轮更新**：按 `messageId` 定位原 UI block；已有 Surface 在原位置更新或删除，新 Surface 放进本轮。
+  本轮逐项列出更新或移除的历史内容；点击仍在对话中的更新项，会滚动定位并高亮原位置，已移除项只显示文字。
+  图表旁的「询问这张图」将实际 `surfaceId` 加入下一条用户消息；
+  不改变用户可见文本。成功轮次将本轮操作的摘要作为后续对话历史发送。刷新页面或新建会话不恢复旧 Surface。
 - **滚动**：对话区是页面内唯一的滚动容器（`min-h-0 flex-1 overflow-y-auto`），页面根与
   `AppLayout` 的 `<main>` 都保留 `min-h-0`，避免 flex 子项按内容撑高、导致滚不到底。
   新增内容时若用户仍在底部（距底部 < 80px）自动贴底，向上翻阅历史时不打断；A2UI surface 与
   Markdown 的异步增高由 `ResizeObserver` 兜底补滚，容器设 `overflow-anchor: none` 防止锚定回跳。
-- 前端渲染：`fetch` + `ReadableStream` 解析 SSE，支持「停止生成」（`AbortController`）；助手答复仅渲染
-  `@a2ui/react` 的 `A2uiSurface`；主题变量映射到项目
-  `--card / --foreground / --primary / --border` 等，明暗切换自动生效。
+- 前端渲染：`fetch` + `ReadableStream` 解析 SSE，支持「停止生成」（`AbortController`）。聊天列表、会话和滚动仍由 React Web 管理；
+  所有 A2UI Surface 均由 `@a2ui/react` 的 `A2uiSurface` 与 `MessageProcessor` 渲染；Basic 与 Playground 目录通过各自的 React Catalog 实现，按钮动作直接回调现有聊天请求。
 - **模型选择**：页面进入时调用 `GET /ai-chat-model/models` 获取允许使用的模型（仅配置启用时返回），
   输入框内左下角的下拉可切换（与主流聊天客户端一致，顶栏不再放模型选择）；选择结果存
   `localStorage` 的 `devui.ai-chat.model`，刷新后保留。
   后端 `AIChatRunAgentInput.model` 为必填，前端始终随请求体顶层 `model` 发送；模型列表为空时
   发送按钮禁用，并在输入框左下角提供「配置模型」入口跳转 `/configs/ai-chat-model`。
-  A2UI 采用接近 playground 的现代观感：画布字体为 Roboto Flex（`@fontsource-variable/roboto-flex`），
-  外层 `.a2ui-surface` 参考 A2UI Playground：深色下为近黑 `#07080c` + 20px 点阵 + 紫色柔光，
-  浅色下为透明暖白面板；卡片为玻璃质感（中性描边、内高光、hover 微亮），圆角 1.125rem，
-  不再使用橙色渐变描边与顶部高光条；`themeStyle` 中的主题 token（卡片/按钮/输入框圆角与尺寸、
-  caption/链接/错误色）映射到项目 CSS 变量，明暗切换自动生效。按钮/输入框为 10px 圆角，
-  primary 按钮渐变+投影，输入框聚焦有 3px ring；`Chart` 使用同款玻璃卡片。
+  A2UI 画布字体为 Roboto Flex（`@fontsource-variable/roboto-flex`），控件外观与系统全局保持一致：
+  使用实色背景、中性边框、`--radius` 圆角，不使用玻璃渐变、胶囊按钮或悬浮阴影；按钮、输入框、
+  选项与卡片尺寸统一紧凑，primary 按钮使用纯主题色，输入框聚焦沿用主题 ring。
+  `themeStyle` 中的主题 token（卡片/按钮/输入框圆角与尺寸、caption/链接/错误色）映射到项目 CSS 变量，
+  明暗切换自动生效。图表数据序列仍使用区分度较高的多色调色板。
 - **A2UI 观感细节**（全部在 `index.css` 的 `.a2ui-surface` / `.a2ui-alerts` / `.a2ui-detail` 段落，不改后端组件）：
   - `caption` 变体原生渲染为 `<em>`，已统一去斜体；卡片首个 Text 作为标题（17px/600）；
     h1~h5 有独立字号/字重，正文段间距 0.35em，caption 12px/灰。
@@ -528,8 +534,8 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
     紫/青配色（`#8b5cf6 / #06b6d4 / #10b981 / #f59e0b / #ec4899 / #3b82f6`）；折线为平滑曲线 +
     轻投影，单序列带渐变面积；柱状图顶部圆角 + 渐变 + hover 分组底色；Y 轴用 `niceBounds()`
     按数据区间取整（不从 0 开始，避免曲线挤在顶部），柱状图仍从 0 起；网格为 3/6 虚线，
-    悬浮提示为毛玻璃卡片；`metric_card` 为大号渐变数字卡片；饼图居中显示总计，图例去掉进度条。
-  - 暗色卡片使用 `rgb(255 255 255 / 0.075)` 描边 + 3.5% 白底，避免纯黑卡片与橙色描边过重。
+    悬浮提示为实色方角卡片；`metric_card` 使用主题纯色数字；饼图居中显示总计，图例去掉进度条。
+  - A2UI 卡片与统计指标使用系统卡片背景与中性边框，保持明暗主题下的清晰层级。
 - **CopilotKit 评估结论（2026-11-20，已放弃）**：`@copilotkit/react-core@1.85` 的 `standardUI`
   确实包含 Card/Chart/Table/Tabs/表单等 shadcn 风格组件，观感更接近官方 playground；但
   `selfManagedAgents`（前端直连自建 AG-UI Agent）属于 **Enterprise Intelligence 付费层**，
@@ -884,7 +890,7 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
 - 删除归档、删除目录两个功能仍依赖后端修复。
 - AI 助手（`/ai-chat`）前端已按 AG-UI 1.0 + A2UI 1.0（`ACTIVITY_SNAPSHOT` / `a2ui-surface`）
   协议实现；作为实验功能默认关闭，需在个人中心开启后从 Sidebar「实验功能」进入。
-  A2UI 画布由 `appv3/restapi/ai_chat.go`（`POST /sse/ai/run`）的 `send_a2ui_json_to_client` 返回。
+  A2UI 画布由 `appv3/restapi/ai_chat.go`（`POST /sse/ai-chat/run`）的 `send_a2ui_json_to_client` 返回。
 
 ---
 

@@ -2,7 +2,7 @@ import type { AgentToRendererMessage } from "@a2ui/web_core/v1_0"
 
 export type ChatRole = "user" | "assistant"
 
-export type ChatStatus = "streaming" | "done" | "error"
+export type ChatStatus = "streaming" | "done" | "unconfirmed" | "error"
 
 export type ChatToolStatus = "running" | "done" | "error"
 
@@ -15,6 +15,7 @@ export interface ChatTextBlock {
 export interface ChatUIBlock {
   id: string
   kind: "ui"
+  label: string
   revision: number
   messages: AgentToRendererMessage[]
 }
@@ -47,12 +48,19 @@ export type ChatBlock =
   | ChatToolBlock
   | ChatThinkingBlock
 
+export interface ChatSurfaceChange {
+  anchor: string
+  label: string
+  kind: "updated" | "removed"
+}
+
 export interface ChatTurn {
   id: string
   role: ChatRole
   content: string
   wire?: string
-  blocks: ChatUIBlock[]
+  blocks: (ChatUIBlock | ChatThinkingBlock)[]
   status: ChatStatus
   error?: string
+  earlierSurfaceChanges?: ChatSurfaceChange[]
 }
