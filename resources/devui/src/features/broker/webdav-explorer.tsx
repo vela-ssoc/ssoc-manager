@@ -17,7 +17,7 @@ import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { usePortalPictureInPicture } from "@/lib/use-picture-in-picture"
 import { ContentPreview, type PreviewFile } from "@/features/zip-file/content-preview"
-import { FileIcon } from "@/features/zip-file/file-icon"
+import { FileTypeIcon } from "@/features/zip-file/file-icon"
 import { formatFileSize } from "@/features/zip-file/types"
 
 import {
@@ -272,7 +272,7 @@ function FileTile({
         }}
       >
         <span className="flex h-12 shrink-0 items-center justify-center">
-          <FileIcon name={stat.name} isDir={stat.isDir} className="size-11" />
+          <FileTypeIcon name={stat.name} isDir={stat.isDir} className="size-11" />
         </span>
         <span className="line-clamp-2 w-full break-all text-xs leading-tight">
           {stat.name}

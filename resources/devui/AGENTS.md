@@ -399,9 +399,12 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
 `features/ai-chat/api.ts`，`/devui/ai-chat` 页面直接使用该接口。协议采用
 **AG-UI 1.0 传输 + A2UI 1.0 声明式 UI**：
 
-系统提示词按「强制 A2UI 规则 → 可用组件清单 → 管理员配置」拼接，组件 Schema 由模型按需查询。前端仅渲染 A2UI 画布；
+系统提示词按「强制 A2UI 规则 → 可用组件目录清单 → 管理员配置」拼接，组件 Schema 由模型按需查询。
+系统提示词负责判断用户处境（问候 / 条件不足 / 条件充分 / 部分数据 / 无数据）、可视化与交互原则、catalog 隔离；
+具体组件属性、表单绑定和可复制模板在 `resources/skills/a2ui-canvas/SKILL.md`。前端仅渲染 A2UI 画布；
 当前后端不会将纯文本回复转换为画布。
 每张 Surface 绑定官方 Basic 或 CopilotKit Playground 子集中的一个目录，两者共用同一个工具和事件契约。
+一轮可以提交多个 Surface：Playground 负责图表与表格，Basic 负责表单、按钮和文字。
 
 - 请求头：`Accept: text/event-stream`、`Cache-Control: no-cache`、`Content-Type: application/json`，token 放 `Authorization`
   （无 Scheme）。
@@ -741,9 +744,15 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
 - 文件列表接口返回 **扁平**数组，`buildFileTree()` 构建树。
 - 文件树默认 **只展开根级目录**，深层折叠（`src/features/zip-file/file-tree.tsx` 的展开状态用 `Set<string>` 统一管理）。
 - 树节点图标来自 `public/icons/*.svg`，命名规范：`xxx.svg`（light）/ `xxx_dark.svg`（dark）。
-    - 树节点图标来自 `public/icons/*.svg`，命名规范：`xxx.svg`（light）/ `xxx_dark.svg`（dark）。
     - 图标映射集中在 `src/features/zip-file/file-icon.tsx` 的 `fileIconBase()` 与 `FileIcon` / `CollapseIcon` /
       `FolderIcon`（纯目录图标，Redis 树复用它）。新增图标后在此文件补充扩展名→图标名映射。
+    - 中心端 / 中继节点「文件管理」（`WebDavExplorer`）使用 `FileTypeIcon` / `fileTypeAsset()`：
+      先按扩展名映射 `public/icons/imageres/*.png`（folder / doc / xls / ppt / pdf / markdown / csv /
+      image / font / audio / video / iso / msi / exe / dll / ini / archive），imageres 没有合适图标时
+      回退到 `public/icons/mimetypes/*.svg`（go / python / java / javascript / c / c++ / c# / kotlin / rust /
+      ruby / php / lua / scala / sass / css / html / xml / json / toml / shell / cmake / dockerfile 等常用格式），
+      其余文本类文件用 `imageres/text.png`，未识别格式统一用 `imageres/unknown.png`；
+      mimetypes 与 imageres 图标都不带暗色版本，虚拟文件树仍使用上面的 SVG 图标。
 - 预览（`content-preview.tsx`）：中心端/中继节点 WebDAV 与虚拟文件共用同一套预览逻辑，
   通过 `source.load` / `source.downloadUrl` / 可选 `source.save` 适配不同数据源；无 `save` 时为只读。
     - 先判断大小： **任何文件大于 1MB 都不预览**，显示「文件过大，暂不支持预览」。
