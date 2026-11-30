@@ -15,6 +15,46 @@ import (
 	"github.com/vela-ssoc/ssoc-manager/agentic/einox"
 )
 
+const basicReplyExample = `[
+  {"version":"` + a2ui.Version + `","createSurface":{"surfaceId":"reply_example","catalogId":"` + a2ui.BasicCatalogID + `"}},
+  {"version":"` + a2ui.Version + `","updateComponents":{"surfaceId":"reply_example","components":[
+    {"id":"root","component":"Card","child":"content"},
+    {"id":"content","component":"Column","children":["title","answer"]},
+    {"id":"title","component":"Text","text":"**连接次数和在线设备数有什么区别？**"},
+    {"id":"answer","component":"Text","text":"一台设备可以连接多次，所以连接记录的条数不等于现在在线的设备数。"}
+  ]}}
+]`
+
+const basicClarificationExample = `[
+  {"version":"` + a2ui.Version + `","createSurface":{"surfaceId":"clarify_example","catalogId":"` + a2ui.BasicCatalogID + `"}},
+  {"version":"` + a2ui.Version + `","updateComponents":{"surfaceId":"clarify_example","components":[
+    {"id":"root","component":"Card","child":"content"},
+    {"id":"content","component":"Column","children":["question","hint","actions"]},
+    {"id":"question","component":"Text","text":"**今天想看哪方面的设备情况？**"},
+    {"id":"hint","component":"Text","variant":"caption","text":"点一个选项，我就按你的选择继续查。"},
+    {"id":"actions","component":"Row","children":["now","trend"]},
+    {"id":"now","component":"Button","weight":1,"variant":"primary","child":"now_label","action":{"event":{"name":"clarify_probe_view","userMessage":"查看哪些设备在线","context":{"查看内容":"探针当前在线状态"}}}},
+    {"id":"now_label","component":"Text","text":"查看哪些设备在线"},
+    {"id":"trend","component":"Button","weight":1,"child":"trend_label","action":{"event":{"name":"clarify_probe_view","userMessage":"查看近 7 天的设备连接记录","context":{"查看内容":"探针连接记录","时间范围":"近 7 天"}}}},
+    {"id":"trend_label","component":"Text","text":"查看近 7 天的连接记录"}
+  ]}}
+]`
+
+const sendJSONToolDescription = `向用户提交 A2UI v1.0 回答；本工具只展示结果，不查询数据或执行运维操作。
+- a2ui_json 是包含消息数组的 JSON 字符串，不加 Markdown 围栏。每条消息只包含一个操作。
+- 新回答使用新的 surfaceId。同一次调用先 createSurface（显式填写目录 ID），再 updateComponents（同一个 surfaceId，包含 id 为 root 的可见组件）；不要只创建空 Surface。
+- 组件 ID 用字母开头，只用字母、数字和下划线，不用连字符；child 和 children 使用准确的组件 ID。
+- 只用已选目录中定义的组件、字段和函数。更新已有 Surface 时沿用原目录和已知 ID，提交 updateComponents 或 updateDataModel，不重复 createSurface。deleteSurface 只关闭已有界面，不算交付回答。
+- 问候、澄清或结果后的下一步优先用 Basic Card 和可点的 Button。按钮 child 引用独立 Text 标签，action.event.userMessage 用自然语言，context 带回继续查询所需的参数。多个快捷按钮不要作为 Column 的连续子项竖排；将它们分组成 Row，每行通常两个按钮，并用 weight=1 等宽排列，只有一个主操作时才使用 primary。用 ChoicePicker 或 TextField 收集输入时，值绑定到数据模型，另用 Button 的 action.event.context 引用同一绑定路径提交；选择或输入本身不会发送新消息。
+- 需要分阶段展示时，首次提交可见的初始内容；后续用 updateComponents 按原 surfaceId 和组件 ID 更新，或用 updateDataModel 更新绑定值。不要重新 createSurface，也不要发送半截 JSON。ResourceUsageCard 初始可用 state=loading，取数后必须更新为 ready 或 unavailable。
+- 返回 surfaces 且无 error 表示提交成功，不要再用普通正文复述。收到可修正的 error 时，按错误修改后再提交，不要重发相同参数。
+
+简洁问答卡片示例（传入 a2ui_json 的内容，替换示例 ID 和文案）：
+` + basicReplyExample + `
+
+用户说「看一下探针情况」时的单击选项示例（替换示例 ID，选项按本轮需求生成）：
+` + basicClarificationExample
+
 // JSONToClient 是 send_a2ui_json_to_client 的工具工厂。
 //
 // Store 由工厂共享，SSE 连接从 Session 取得，避免把画布发到别的 run。
@@ -32,12 +72,15 @@ func NewJSONToClient(mana *a2uischema.SchemaManager, store a2uixstate.Store) *JS
 }
 
 func (jtc *JSONToClient) NewEinoTool(_ context.Context, btf einox.BaseToolFactory, sess einox.Session) ([]tool.BaseTool, error) {
-	ct := a2uiadk.NewSendA2UIJSONToClientTool(nil)
-	d := ct.Declaration()
-	ci := &clientInstance{client: jtc, sess: sess, surfaces: make(map[string][]a2ui.AgentMessage)}
+	ci := &clientInstance{
+		client:   jtc,
+		sess:     sess,
+		surfaces: make(map[string][]a2ui.AgentMessage),
+		seeded:   make(map[string]bool),
+	}
 
 	return btf.Builder().
-		Add(d.Name, d.Description, ci.sendA2UIJSONToClient).
+		Add(a2uiadk.ToolName, sendJSONToolDescription, ci.sendA2UIJSONToClient).
 		Build()
 }
 
@@ -45,6 +88,7 @@ type clientInstance struct {
 	client   *JSONToClient
 	sess     einox.Session
 	surfaces map[string][]a2ui.AgentMessage
+	seeded   map[string]bool
 }
 
 func (ci *clientInstance) sendA2UIJSONToClient(ctx context.Context, in SendJSONToClientInput) (*SendJSONToClientResult, error) {
@@ -96,9 +140,11 @@ func (ci *clientInstance) sendA2UIJSONToClient(ctx context.Context, in SendJSONT
 
 func (ci *clientInstance) emitSurface(ctx context.Context, id string, msgs []a2ui.AgentMessage) error {
 	ops := slices.Clone(ci.surfaces[id])
+	snapshot := !ci.seeded[id]
 	for _, msg := range msgs {
 		if msg.CreateSurface != nil {
 			ops = ops[:0]
+			snapshot = true
 		}
 		if len(ops) == 0 && msg.CreateSurface == nil {
 			return fmt.Errorf("a2uixadk: Surface %q 缺少创建操作", id)
@@ -118,16 +164,28 @@ func (ci *clientInstance) emitSurface(ctx context.Context, id string, msgs []a2u
 		}
 	}
 
-	// 快照自带创建操作，前端不必先收到基线也能重建画布。
-	content := map[string]any{"a2ui_operations": ops}
-	evt := events.NewActivitySnapshotEvent("a2ui-surface-"+id, "a2ui-surface", content).WithReplace(true)
+	var evt events.Event
+	if snapshot {
+		evt = events.NewActivitySnapshotEvent("a2ui-surface-"+id, "a2ui-surface", map[string]any{
+			"a2ui_operations": ops,
+		}).WithReplace(true)
+	} else {
+		patch := make([]events.JSONPatchOperation, len(msgs))
+		for i, msg := range msgs {
+			patch[i] = events.JSONPatchOperation{Op: "add", Path: "/a2ui_operations/-", Value: msg}
+		}
+		evt = events.NewActivityDeltaEvent("a2ui-surface-"+id, "a2ui-surface", patch)
+	}
 	if err := ci.sess.Emit.Emit(ctx, evt); err != nil {
+		delete(ci.seeded, id)
 		return err
 	}
 	if deleted {
 		delete(ci.surfaces, id)
+		delete(ci.seeded, id)
 	} else {
 		ci.surfaces[id] = ops
+		ci.seeded[id] = true
 	}
 	return nil
 }
@@ -149,7 +207,7 @@ func (ci *clientInstance) surfaceID(msg a2ui.AgentMessage) string {
 
 // SendJSONToClientInput 是工具入参。
 type SendJSONToClientInput struct {
-	A2UIJSON string `json:"a2ui_json" validate:"required" jsonschema:"required" jsonschema_description:"A2UI v1.0 消息：单个消息对象或消息数组。"`
+	A2UIJSON string `json:"a2ui_json" validate:"required" jsonschema:"required" jsonschema_description:"A2UI v1.0 消息的 JSON 字符串。新回答用消息数组同批提交 createSurface 和含 root 的 updateComponents。"`
 }
 
 func (s SendJSONToClientInput) Bytes() []byte {

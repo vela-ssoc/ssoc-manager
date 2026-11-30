@@ -3,7 +3,46 @@
   "protocolVersion": "1.0",
   "catalogId": "https://copilotkit.ai/a2ui/catalogs/playground/v1",
   "title": "SSOC subset of the A2UI Playground catalog",
+  "instructions": "Use Column, Grid and Section to compose a coherent dashboard from supported SSOC components. Select a main view that answers the user's request, then add any number of supplementary views only when each answers a distinct, useful question using verified data. Do not duplicate the same information across charts and details. Grid is responsive; do not invent layout components or component properties.",
   "components": {
+    "Column": {
+      "type": "object",
+      "description": "Vertical layout container for composing a dashboard from supported SSOC components. Use as the surface root when the answer has a heading and multiple sections.",
+      "properties": {
+        "component": { "const": "Column" },
+        "children": {
+          "$ref": "common_types.json#/$defs/ChildList",
+          "description": "Ordered child component IDs; children are separate entries in the flat components array."
+        }
+      },
+      "required": ["component", "children"]
+    },
+    "Grid": {
+      "type": "object",
+      "description": "Responsive grid container for independent KPIs, charts or detail panels. Use when multiple complementary views improve understanding; do not repeat the same data.",
+      "properties": {
+        "component": { "const": "Grid" },
+        "children": {
+          "$ref": "common_types.json#/$defs/ChildList",
+          "description": "Child component IDs arranged in a responsive grid; children are separate entries in the flat components array."
+        }
+      },
+      "required": ["component", "children"]
+    },
+    "Section": {
+      "type": "object",
+      "description": "A titled semantic group within a dashboard. Use a concise title and optional subtitle to explain the scope or metric; children are rendered below it.",
+      "properties": {
+        "component": { "const": "Section" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "children": {
+          "$ref": "common_types.json#/$defs/ChildList",
+          "description": "Child component IDs; children are separate entries in the flat components array."
+        }
+      },
+      "required": ["component", "title", "children"]
+    },
     "Heading": {
       "type": "object",
       "description": "Surface title with optional eyebrow and subtitle. Start most surfaces with one.",
@@ -131,7 +170,7 @@
     },
     "BarChart": {
       "type": "object",
-      "description": "Compare categories. data [{x,y,series?}]; series grouped side by side, or stacked:true. horizontal for long labels.",
+      "description": "Compare values across categories, e.g. disk usage percentages across hosts or mount points. Provide data [{x,y,series?}].",
       "properties": {
         "component": {
           "const": "BarChart"
@@ -175,7 +214,7 @@
     },
     "PieChart": {
       "type": "object",
-      "description": "Part-to-whole. data [{label,value}]; donut:true for a ring with center total.",
+      "description": "Show mutually exclusive parts of one whole, e.g. used and available capacity for one disk or one host's memory. Provide data [{label,value}] with nonnegative values in the same unit. Do not use for trends or comparisons across resources.",
       "properties": {
         "component": {
           "const": "PieChart"
@@ -210,11 +249,100 @@
         "component",
         "data"
       ]
+    },
+    "Table": {
+      "type": "object",
+      "description": "A compact table for multiple homogeneous records. Prefer this over one Text per record when users need to scan or compare rows. This SSOC subset supports literal columns and scalar cell values only; do not use child components, templates, data bindings or function calls.",
+      "properties": {
+        "component": { "const": "Table" },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Column labels, optionally with text alignment.",
+          "items": {
+            "oneOf": [
+              { "type": "string" },
+              {
+                "type": "object",
+                "properties": {
+                  "label": { "type": "string" },
+                  "align": { "type": "string", "enum": ["start", "center", "end"] }
+                },
+                "required": ["label"],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "rows": {
+          "type": "array",
+          "description": "Rows of scalar cell values. Each row must have one cell per column, in the same order.",
+          "items": {
+            "type": "array",
+            "items": { "type": ["string", "number", "boolean", "null"] }
+          }
+        },
+        "caption": {
+          "type": "string",
+          "description": "Accessible name of the table; not displayed as a visible heading."
+        },
+        "columnSizing": { "type": "string", "enum": ["auto", "equal"] },
+        "dividers": { "type": "boolean" },
+        "stickyHeader": { "type": "boolean" },
+        "emptyLabel": { "type": "string" }
+      },
+      "required": ["component", "columns", "rows"]
+    },
+    "ResourceUsageCard": {
+      "type": "object",
+      "description": "SSOC capacity card with a donut and used/available amounts for one disk, mount point or host's memory. Keep the same component ID when moving from loading to ready or unavailable.",
+      "properties": {
+        "component": { "const": "ResourceUsageCard" },
+        "title": { "type": "string", "minLength": 1 },
+        "subtitle": { "type": "string", "description": "Host, mount point, sampling time or reason data is unavailable." },
+        "state": { "enum": ["loading", "ready", "unavailable"] },
+        "used": { "type": "number", "minimum": 0 },
+        "available": { "type": "number", "minimum": 0 },
+        "unit": { "type": "string", "minLength": 1, "description": "One unit shared by used and available, e.g. GiB." },
+        "tone": { "enum": ["neutral", "success", "warning", "danger"], "description": "Use a non-neutral tone only when a known business threshold applies." }
+      },
+      "required": ["component", "title", "state"],
+      "if": { "properties": { "state": { "const": "ready" } } },
+      "then": { "required": ["used", "available", "unit"] }
+    },
+    "DeviceStatusOverview": {
+      "type": "object",
+      "description": "查看设备当前在线和离线情况时的首选模板：自带指标、分布条和可一键继续的查询选项。不用于历史连接次数。在线、离线和其他状态必须来自同一次查询范围，互不重叠。",
+      "properties": {
+        "component": { "const": "DeviceStatusOverview" },
+        "scope": { "type": "string", "minLength": 1, "description": "用户能理解的实际统计范围，例如上海机房，不是数据库表达式。" },
+        "summary": { "type": "string", "description": "一条有帮助的结论或统计说明，不复读卡片上的数字。" },
+        "online": { "type": "integer", "minimum": 0, "description": "当前在线的设备数。" },
+        "offline": { "type": "integer", "minimum": 0, "description": "当前离线的设备数。" },
+        "other": { "type": "integer", "minimum": 0, "description": "实际统计到的其他状态数。未统计时省略，不归入离线。" },
+        "actions": {
+          "type": "array",
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": { "enum": ["showOffline", "recentDisconnects"] },
+          "description": "只列当前确实支持的下一步：showOffline 查看同范围离线设备；recentDisconnects 查看同范围近 7 天断开记录。无需再生成 Basic 按钮。"
+        }
+      },
+      "required": ["component", "scope", "online", "offline"]
     }
   },
   "$defs": {
     "anyComponent": {
       "oneOf": [
+        {
+          "$ref": "#/components/Column"
+        },
+        {
+          "$ref": "#/components/Grid"
+        },
+        {
+          "$ref": "#/components/Section"
+        },
         {
           "$ref": "#/components/Heading"
         },
@@ -232,6 +360,15 @@
         },
         {
           "$ref": "#/components/PieChart"
+        },
+        {
+          "$ref": "#/components/Table"
+        },
+        {
+          "$ref": "#/components/ResourceUsageCard"
+        },
+        {
+          "$ref": "#/components/DeviceStatusOverview"
         }
       ]
     },

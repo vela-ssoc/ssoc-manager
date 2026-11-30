@@ -7,3 +7,5 @@ func NewSchemaManager(acceptsInlineCatalogs bool, schemaModifiers ...a2uischema.
 	catalogs := []a2uischema.CatalogConfig{a2uischema.BasicCatalogConfig(), CopilotKitCatalogConfig()}
 	return a2uischema.NewSchemaManager(catalogs, acceptsInlineCatalogs, schemaModifiers...)
 }
+
+func DefaultSchemaManager() (*a2uischema.SchemaManager, error) { return NewSchemaManager(true) }

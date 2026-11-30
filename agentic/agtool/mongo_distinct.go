@@ -15,12 +15,14 @@ type DistinctOutput struct {
 	Values     []any  `json:"values,omitempty"`
 }
 
-func (mgo *mongoInstance) distinct(ctx context.Context, in DistinctInput) (*DistinctOutput, error) {
-	if err := mgo.isAllowedCollection(in.Collection); err != nil {
+func (mgo *Mongo) distinct(ctx context.Context, in DistinctInput) (*DistinctOutput, error) {
+	coll, err := mgo.collection(in.Collection)
+	if err != nil {
 		return nil, err
 	}
 
-	coll := mgo.newCollection(in.Collection)
+	ctx, cancel := context.WithTimeout(ctx, mgo.timeout)
+	defer cancel()
 	result := coll.Distinct(ctx, in.Field, in.Filter)
 	if err := result.Err(); err != nil {
 		return nil, err

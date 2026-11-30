@@ -2,7 +2,6 @@ package agtool
 
 import (
 	"context"
-	"log/slog"
 	"time"
 
 	"github.com/cloudwego/eino/components/tool"
@@ -19,38 +18,40 @@ type MongoOptions struct {
 }
 
 type Mongo struct {
-	pdb   polydb.Sourcer
-	log   *slog.Logger
-	opts  MongoOptions
-	colls map[string]CollectionInfo
+	db      *mongo.Database
+	timeout time.Duration
+	colls   map[string]CollectionInfo
 }
 
-func NewMongo(pdb polydb.Sourcer, log *slog.Logger, opts MongoOptions) *Mongo {
+func NewMongo(pdb polydb.Sourcer, opts MongoOptions) *Mongo {
 	colls := make(map[string]CollectionInfo, len(opts.Models))
 	for _, mod := range opts.Models {
 		name, desc := mod.CollectionInfo()
 		colls[name] = CollectionInfo{Collection: name, Description: desc}
 	}
 
-	return &Mongo{pdb: pdb, log: log, opts: opts, colls: colls}
+	timeout := opts.Timeout
+	if timeout <= 0 {
+		timeout = 10 * time.Second
+	}
+	return &Mongo{db: pdb.MDB().Database(), timeout: timeout, colls: colls}
 }
 
 func (mgo *Mongo) NewEinoTool(_ context.Context, btf einox.BaseToolFactory, _ einox.Session) ([]tool.BaseTool, error) {
-	inst := mgo.newInstance()
 	tb := btf.Builder()
 	{
 		const name = "mongo_list_collections"
-		const desc = "列出当前可访问的 MongoDB 集合及说明，只读。\n\n" +
-			"不确定集合名时先调用本工具，再用其他 mongo_* 工具查询。"
-		tb.Add(name, desc, inst.collections)
+		const desc = "列出当前工具可查询的 MongoDB 集合及说明。" +
+			"不确定数据源时先查询；未列出对应来源时，不要猜测集合或把没有数据源当成零值。"
+		tb.Add(name, desc, mgo.collections)
 	}
 
 	{
 		const name = "mongo_find"
 		const desc = "按条件查询多个 MongoDB 文档，只读。\n\n" +
-			"适用：明细列表、批量查看。\n" +
+			"适用：探针、中继、资产或连接记录明细。用 projection 指定必要的非敏感字段；样本条数不是总数。\n" +
 			"规则：collection 必须在允许列表中；filter 使用标准 MongoDB 查询语法；limit 必填，范围 1~200。"
-		tb.Add(name, desc, inst.find)
+		tb.Add(name, desc, mgo.find)
 	}
 
 	{
@@ -61,8 +62,8 @@ func (mgo *Mongo) NewEinoTool(_ context.Context, btf einox.BaseToolFactory, _ ei
 			"规则：\n" +
 			"1. collection 必须在允许访问的集合列表中。\n" +
 			"2. filter 使用标准 MongoDB 查询语法。\n" +
-			"3. 没有匹配文档时 found=false。"
-		tb.Add(name, desc, inst.findOne)
+			"3. 用 projection 指定必要的非敏感字段；found=false 表示未找到记录，不代表对象离线。"
+		tb.Add(name, desc, mgo.findOne)
 	}
 
 	{
@@ -70,55 +71,30 @@ func (mgo *Mongo) NewEinoTool(_ context.Context, btf einox.BaseToolFactory, _ ei
 		const desc = "查询某个字段的去重值，只读。\n\n" +
 			"适用：状态、版本、机房、中继节点等枚举值。\n" +
 			"field 支持点号路径，例如 broker.slug。"
-		tb.Add(name, desc, inst.distinct)
+		tb.Add(name, desc, mgo.distinct)
 	}
 
 	{
 		const name = "mongo_count_documents"
 		const desc = "统计匹配的 MongoDB 文档数量，只读，不返回文档内容。\n\n" +
-			"适用：确认数据量、统计在线/离线数量。"
-		tb.Add(name, desc, inst.countDocuments)
+			"确认一条文档代表一个对象还是一次活动；连接记录条数不等于在线节点数。计算比例时，分子和分母使用一致的范围。"
+		tb.Add(name, desc, mgo.countDocuments)
 	}
 
 	{
 		const name = "mongo_aggregate"
 		const desc = "执行只读 MongoDB 聚合管道。\n\n" +
-			"适用：分组统计、趋势、TopN、分布分析。\n" +
+			"适用：分组、趋势、排名和分布。先限定对象和时间范围，按业务口径排序并限制结果规模；只返回必要字段。\n" +
 			"pipeline 使用标准 MongoDB 聚合语法；数据库账号必须是只读账号。"
-		tb.Add(name, desc, inst.aggregate)
+		tb.Add(name, desc, mgo.aggregate)
 	}
 
 	return tb.Build()
 }
 
-func (mgo *Mongo) newInstance() *mongoInstance {
-	return &mongoInstance{
-		pdb:     mgo.pdb,
-		log:     mgo.log,
-		colls:   mgo.colls,
-		timeout: 10 * time.Second,
+func (mgo *Mongo) collection(name string) (*mongo.Collection, error) {
+	if _, ok := mgo.colls[name]; !ok {
+		return nil, errcode.FmtDisallowedCollection.Fmt(name)
 	}
-}
-
-type mongoInstance struct {
-	pdb     polydb.Sourcer
-	log     *slog.Logger
-	opts    MongoOptions
-	colls   map[string]CollectionInfo
-	timeout time.Duration
-}
-
-func (mgo *mongoInstance) newCollection(collName string) *mongo.Collection {
-	mdb := mgo.pdb.MDB()
-	db := mdb.Database()
-
-	return db.Collection(collName)
-}
-
-func (mgo *mongoInstance) isAllowedCollection(collName string) error {
-	if _, exists := mgo.colls[collName]; exists {
-		return nil
-	}
-
-	return errcode.FmtDisallowedCollection.Fmt(collName)
+	return mgo.db.Collection(name), nil
 }

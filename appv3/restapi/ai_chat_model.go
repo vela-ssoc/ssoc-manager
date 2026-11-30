@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/meguminnnnnnnnn/go-openai"
+	"github.com/vela-ssoc/ssoc-common-mb/datalayer/model"
 	"github.com/vela-ssoc/ssoc-manager/appv3/request"
 	"github.com/vela-ssoc/ssoc-manager/appv3/response"
 	"github.com/vela-ssoc/ssoc-manager/appv3/service"
@@ -54,7 +55,7 @@ func (acm *AIChatModel) upsert(c *ship.Context) error {
 func (acm *AIChatModel) models(c *ship.Context) error {
 	ctx := c.Request().Context()
 	dat, _ := acm.svc.Get(ctx)
-	var ret response.Records[string]
+	var ret response.Records[model.AIChatModelEntry]
 	if dat != nil && dat.Enabled {
 		ret.Records = dat.Models
 	}
@@ -63,7 +64,7 @@ func (acm *AIChatModel) models(c *ship.Context) error {
 }
 
 func (acm *AIChatModel) listModels(c *ship.Context) error {
-	var param request.AIChatModelModels
+	var param request.AIChatModelEndpoint
 	if err := c.Bind(&param); err != nil {
 		return err
 	}

@@ -17,7 +17,7 @@ type CollectionsOutput struct {
 	Collections []CollectionInfo `json:"collections"`
 }
 
-func (mgo *mongoInstance) collections(context.Context, emptyStruct) (*CollectionsOutput, error) {
+func (mgo *Mongo) collections(context.Context, CollectionsInput) (*CollectionsOutput, error) {
 	items := make([]CollectionInfo, 0, len(mgo.colls))
 	for _, mod := range mgo.colls {
 		items = append(items, mod)

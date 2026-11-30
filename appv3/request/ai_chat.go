@@ -1,6 +1,7 @@
 package request
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/ag-ui-protocol/ag-ui/sdks/community/go/pkg/core/types"
@@ -22,25 +23,99 @@ type AIChatRunAgentInput struct {
 
 // UserQuery 返回本次请求最后一条用户消息的文本，用于组件选择等需求侧判断。
 func (a AIChatRunAgentInput) UserQuery() string {
-	for i := len(a.Messages) - 1; i >= 0; i-- {
-		if a.Messages[i].Role == types.RoleUser {
-			return a.parseContent(a.Messages[i].Content)
+	for _, v := range slices.Backward(a.Messages) {
+		if v.Role == types.RoleUser {
+			return a.parseContent(v.Content)
 		}
 	}
 
 	return ""
 }
 
-func (a AIChatRunAgentInput) SchemaMessages() []*schema.Message {
-	msgs := make([]*schema.Message, 0, len(a.Messages))
+func (a AIChatRunAgentInput) AgenticMessages() []*schema.AgenticMessage {
+	msgs := make([]*schema.AgenticMessage, 0, len(a.Messages))
+
+	// 记录 ToolCallID 对应的工具名称。
+	toolNames := make(map[string]string)
+
 	for _, msg := range a.Messages {
 		switch msg.Role {
+		case types.RoleSystem, types.RoleDeveloper:
+			txt := a.parseContent(msg.Content)
+			if txt != "" {
+				msgs = append(msgs, schema.SystemAgenticMessage(txt))
+			}
+
 		case types.RoleUser:
 			txt := a.parseContent(msg.Content)
-			msgs = append(msgs, schema.UserMessage(txt))
+			msgs = append(msgs, schema.UserAgenticMessage(txt))
+
 		case types.RoleAssistant:
+			agenticMsg := &schema.AgenticMessage{
+				Role: schema.AgenticRoleTypeAssistant,
+			}
+
+			// 普通文本。
 			txt := a.parseContent(msg.Content)
-			msgs = append(msgs, schema.AssistantMessage(txt, nil))
+			if txt != "" {
+				agenticMsg.ContentBlocks = append(
+					agenticMsg.ContentBlocks,
+					schema.NewContentBlock(&schema.AssistantGenText{
+						Text: txt,
+					}),
+				)
+			}
+
+			// Function Tool Calls。
+			for _, tc := range msg.ToolCalls {
+				toolNames[tc.ID] = tc.Function.Name
+
+				agenticMsg.ContentBlocks = append(
+					agenticMsg.ContentBlocks,
+					schema.NewContentBlock(&schema.FunctionToolCall{
+						CallID:    tc.ID,
+						Name:      tc.Function.Name,
+						Arguments: tc.Function.Arguments,
+					}),
+				)
+			}
+
+			if len(agenticMsg.ContentBlocks) > 0 {
+				msgs = append(msgs, agenticMsg)
+			}
+
+		case types.RoleTool:
+			name := msg.Name
+			if name == "" {
+				name = toolNames[msg.ToolCallID]
+			}
+
+			content := a.parseContent(msg.Content)
+
+			// 保留工具执行错误信息。
+			if msg.Error != "" {
+				content += "\nTool Error: " + msg.Error
+			}
+
+			agenticMsg := &schema.AgenticMessage{
+				Role: schema.AgenticRoleTypeAssistant,
+				ContentBlocks: []*schema.ContentBlock{
+					schema.NewContentBlock(&schema.FunctionToolResult{
+						CallID: msg.ToolCallID,
+						Name:   name,
+						Content: []*schema.FunctionToolResultContentBlock{
+							{
+								Type: schema.FunctionToolResultContentBlockTypeText,
+								Text: &schema.UserInputText{
+									Text: content,
+								},
+							},
+						},
+					}),
+				},
+			}
+
+			msgs = append(msgs, agenticMsg)
 		}
 	}
 

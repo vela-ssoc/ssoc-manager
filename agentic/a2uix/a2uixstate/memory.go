@@ -14,6 +14,12 @@ type Memory struct {
 	data  map[string]map[string][]a2ui.AgentMessage
 }
 
+func NewMemory() *Memory {
+	return &Memory{
+		data: make(map[string]map[string][]a2ui.AgentMessage, 16),
+	}
+}
+
 func (mem *Memory) Load(_ context.Context, threadID string) (map[string][]a2ui.AgentMessage, error) {
 	mem.mutex.Lock()
 	defer mem.mutex.Unlock()

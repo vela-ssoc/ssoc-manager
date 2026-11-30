@@ -18,20 +18,18 @@ type AggregateOutput struct {
 	Documents  []bson.M `json:"documents,omitempty"`
 }
 
-func (mgo *mongoInstance) aggregate(ctx context.Context, in AggregateInput) (*AggregateOutput, error) {
-	if err := mgo.isAllowedCollection(in.Collection); err != nil {
-		return nil, err
-	}
-
-	coll := mgo.newCollection(in.Collection)
-	opts := options.Aggregate().SetAllowDiskUse(true).SetMaxAwaitTime(mgo.timeout)
-
-	cursor, err := coll.Aggregate(ctx, in.Pipeline, opts)
+func (mgo *Mongo) aggregate(ctx context.Context, in AggregateInput) (*AggregateOutput, error) {
+	coll, err := mgo.collection(in.Collection)
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
 
+	ctx, cancel := context.WithTimeout(ctx, mgo.timeout)
+	defer cancel()
+	cursor, err := coll.Aggregate(ctx, in.Pipeline, options.Aggregate().SetAllowDiskUse(true))
+	if err != nil {
+		return nil, err
+	}
 	var docs []bson.M
 	if err = cursor.All(ctx, &docs); err != nil {
 		return nil, err

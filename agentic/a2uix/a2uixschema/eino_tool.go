@@ -11,6 +11,12 @@ import (
 	"github.com/vela-ssoc/ssoc-manager/agentic/einox"
 )
 
+const deviceStatusExample = `以下数字仅用于说明结构，不得用于业务回答。替换 surfaceId、统计范围、各项数值和可用操作。
+[
+  {"version":"v1.0","createSurface":{"surfaceId":"status_example","catalogId":"https://copilotkit.ai/a2ui/catalogs/playground/v1"}},
+  {"version":"v1.0","updateComponents":{"surfaceId":"status_example","components":[{"id":"root","component":"DeviceStatusOverview","scope":"目标机房","online":36,"offline":4,"other":2,"actions":["showOffline","recentDisconnects"]}]}}
+]`
+
 type CatalogTool struct {
 	mana *a2uischema.SchemaManager
 }
@@ -20,9 +26,9 @@ func NewCatalogTool(mana *a2uischema.SchemaManager) *CatalogTool {
 }
 
 func (t *CatalogTool) NewEinoTool(_ context.Context, btf einox.BaseToolFactory, _ einox.Session) ([]tool.BaseTool, error) {
-	const desc = `按需查询 A2UI 组件的 Schema。需要生成或更新 A2UI 画布时，先从可用组件清单中选出合适的组件，
-再用所属目录的 catalog_id 和精确组件名查询定义。同一目录的多个组件可一次查询；不同目录请分开查询。
-返回所选组件的目录 Schema、A2UI 消息 Schema 和通用类型，供构造消息使用。此工具不会创建或更新画布。`
+	const desc = `生成图表、表单、数据绑定或不熟悉的组件之前，查询本环境实际支持的 A2UI 定义。
+从系统提供的清单复制完整 catalog_id 和精确组件名；同一目录只查本次需要的组件，不同目录分开查。
+按返回的消息 Schema、属性和类型构造数据；不要根据组件名称猜字段。此工具只查询定义，不会向用户提交回答。`
 	return btf.Builder().
 		Add("get_a2ui_components_schema", desc, t.getA2UIComponentsSchema).
 		Build()
@@ -39,7 +45,11 @@ func (t *CatalogTool) getA2UIComponentsSchema(_ context.Context, in A2UIComponen
 		return nil, err
 	}
 
-	return &A2UIComponentsSchemaResult{Instruction: msg}, nil
+	result := &A2UIComponentsSchemaResult{Instruction: msg}
+	if in.CatalogID == "https://copilotkit.ai/a2ui/catalogs/playground/v1" && slices.Contains(in.Components, "DeviceStatusOverview") {
+		result.Example = deviceStatusExample
+	}
+	return result, nil
 }
 
 func (t *CatalogTool) CatalogComponents() (A2UICatalogEntries, error) {
@@ -82,11 +92,12 @@ func (t *CatalogTool) catalogComponents(cpt any) []A2UIComponentEntry {
 
 type A2UIComponentsSchemaInput struct {
 	CatalogID  string   `json:"catalog_id" validate:"required" jsonschema:"required"              jsonschema_description:"可用组件清单中该组件所属组的完整目录 ID，不是目录显示名。"`
-	Components []string `json:"components" validate:"lte=100"  jsonschema:"required,maxItems=100" jsonschema_description:"同一目录下要查询的精确组件名列表，例如 Text BarChart。空列表不裁剪目录返回所有组件 schema；通常只传本次需要的组件。"`
+	Components []string `json:"components" validate:"lte=100"  jsonschema:"required,maxItems=100" jsonschema_description:"同一目录下本次需要的精确组件名。例如 Basic 的 Text 和 Column，或 Playground 的 BarChart；不要混查。空列表会返回整个目录。"`
 }
 
 type A2UIComponentsSchemaResult struct {
 	Instruction string `json:"instruction" jsonschema:"required" jsonschema_description:"用于构造 A2UI 消息的 Schema 说明，包含消息格式、通用类型和所选组件定义。"`
+	Example     string `json:"example,omitempty" jsonschema_description:"所选场景的完整消息示例；只参考结构，不使用示例业务数据。"`
 }
 
 type A2UICatalogEntry struct {

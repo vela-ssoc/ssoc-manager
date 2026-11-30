@@ -15,6 +15,10 @@ type Name struct {
 	Name string `json:"name" query:"name" form:"name" param:"name" validate:"required"`
 }
 
+type Names struct {
+	Name []string `json:"name" query:"name" form:"name" param:"name" validate:"lte=1000,dive,required"`
+}
+
 type NamePath struct {
 	Name string `json:"name" query:"name" form:"name" param:"name" validate:"required"`
 	Path string `json:"path" query:"path" form:"path" param:"path" validate:"required"`

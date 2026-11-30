@@ -36,10 +36,12 @@ import (
 	"github.com/vela-ssoc/ssoc-common-mb/tlscert"
 	"github.com/vela-ssoc/ssoc-common-mb/validation"
 	"github.com/vela-ssoc/ssoc-common-mb/victoria"
+	"github.com/vela-ssoc/ssoc-manager/agentic/a2uix/a2uixschema"
 	"github.com/vela-ssoc/ssoc-manager/agentic/agtool"
 	"github.com/vela-ssoc/ssoc-manager/agentic/skillhub"
 	"github.com/vela-ssoc/ssoc-manager/app/mgtapi"
 	mgtsvc "github.com/vela-ssoc/ssoc-manager/app/service"
+	"github.com/vela-ssoc/ssoc-manager/appv3/einotool"
 	"github.com/vela-ssoc/ssoc-manager/appv3/lifestage"
 	"github.com/vela-ssoc/ssoc-manager/appv3/middle"
 	"github.com/vela-ssoc/ssoc-manager/appv3/restapi"
@@ -382,6 +384,8 @@ func Exec(ctx context.Context, bootcfg config.Config) error {
 		// --------------------[ V1 END]--------------------
 
 		gontainer.NewFactory(agtool.NewMongo),
+		gontainer.NewFactory(a2uixschema.DefaultSchemaManager),
+		gontainer.NewFactory(einotool.NewSystem),
 
 		gontainer.NewFactory(muxcentral.NewServer),
 		gontainer.NewFactory(service.NewAgentConnectHistory),
@@ -393,6 +397,8 @@ func Exec(ctx context.Context, bootcfg config.Config) error {
 		gontainer.NewFactory(restapi.NewAIChatModel),
 		gontainer.NewFactory(service.NewAIChatSkill),
 		gontainer.NewFactory(restapi.NewAIChatSkill),
+		gontainer.NewFactory(service.NewAIModel),
+		gontainer.NewFactory(restapi.NewAIModel),
 		gontainer.NewFactory(service.NewBroker),
 		gontainer.NewFactory(restapi.NewBroker),
 		gontainer.NewFactory(service.NewBrokerConnectHistory),
@@ -439,6 +445,7 @@ func Exec(ctx context.Context, bootcfg config.Config) error {
 		gontainer.NewFactory(victoria.NewPsutil),
 
 		gontainer.NewFactory(ywcmdb.NewClient),
+		gontainer.NewFactory(cronfunc.NewAIModel),
 		gontainer.NewFactory(cronfunc.NewCMDB),
 		gontainer.NewFactory(cronfunc.NewSSOCCMDBSync),
 		gontainer.NewFactory(cronfunc.NewVMetric),

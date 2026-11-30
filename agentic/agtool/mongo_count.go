@@ -1,8 +1,6 @@
 package agtool
 
-import (
-	"context"
-)
+import "context"
 
 type CountInput struct {
 	Collection string         `json:"collection"          validate:"required" jsonschema:"required" jsonschema_description:"集合名，必须在允许访问的集合列表中"`
@@ -14,12 +12,14 @@ type CountOutput struct {
 	Count      int64  `json:"count"`
 }
 
-func (mgo *mongoInstance) countDocuments(ctx context.Context, in CountInput) (*CountOutput, error) {
-	if err := mgo.isAllowedCollection(in.Collection); err != nil {
+func (mgo *Mongo) countDocuments(ctx context.Context, in CountInput) (*CountOutput, error) {
+	coll, err := mgo.collection(in.Collection)
+	if err != nil {
 		return nil, err
 	}
 
-	coll := mgo.newCollection(in.Collection)
+	ctx, cancel := context.WithTimeout(ctx, mgo.timeout)
+	defer cancel()
 	count, err := coll.CountDocuments(ctx, in.Filter)
 	if err != nil {
 		return nil, err
