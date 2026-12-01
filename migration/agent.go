@@ -4,7 +4,7 @@ import (
 	"context"
 	"log/slog"
 
-	model2 "github.com/vela-ssoc/ssoc-common-mb/dal/model"
+	modelv1 "github.com/vela-ssoc/ssoc-common-mb/dal/model"
 	"github.com/vela-ssoc/ssoc-common-mb/datalayer/model"
 	"github.com/vela-ssoc/ssoc-common-mb/datalayer/polydb"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -71,7 +71,7 @@ func (agt *Agent) Exec(ctx context.Context) error {
 	return agt.moveTags(ctx)
 }
 
-func (agt *Agent) saveAgent(ctx context.Context, index map[int64]*model.Broker, minions model2.Minions) error {
+func (agt *Agent) saveAgent(ctx context.Context, index map[int64]*model.Broker, minions modelv1.Minions) error {
 	var dats []*model.Agent
 
 	for _, m := range minions {
@@ -86,7 +86,7 @@ func (agt *Agent) saveAgent(ctx context.Context, index map[int64]*model.Broker, 
 	return err
 }
 
-func (agt *Agent) convertAgent(index map[int64]*model.Broker, m *model2.Minion) *model.Agent {
+func (agt *Agent) convertAgent(index map[int64]*model.Broker, m *modelv1.Minion) *model.Agent {
 	status := agt.convertAgentStatus(m.Status)
 
 	data := &model.Agent{
@@ -160,22 +160,22 @@ func (agt *Agent) bulkWriteTags(ctx context.Context, mods []mongo.WriteModel) er
 	return err
 }
 
-func (agt *Agent) convertAgentStatus(s model2.MinionStatus) model.AgentStatus {
+func (agt *Agent) convertAgentStatus(s modelv1.MinionStatus) model.AgentStatus {
 	switch s {
-	case model2.MSDelete:
+	case modelv1.MSDelete:
 		return model.AgentStatusDeleted
-	case model2.MSOnline:
+	case modelv1.MSOnline:
 		return model.AgentStatusOnline
 	default:
 		return model.AgentStatusOffline
 	}
 }
 
-func (agt *Agent) convertAgentTagType(s model2.TagKind) model.AgentTagType {
+func (agt *Agent) convertAgentTagType(s modelv1.TagKind) model.AgentTagType {
 	switch s {
-	case model2.TkLifelong:
+	case modelv1.TkLifelong:
 		return model.AgentTagBuiltin
-	case model2.TkManual:
+	case modelv1.TkManual:
 		return model.AgentTagManual
 	default:
 		return model.AgentTagAgent
@@ -212,7 +212,7 @@ func (agt *Agent) lookupBroker(index map[int64]*model.Broker, id int64) *model.B
 	}
 }
 
-func (agt *Agent) formatTags(dats []*model2.MinionTag) map[int64]model.AgentTags {
+func (agt *Agent) formatTags(dats []*modelv1.MinionTag) map[int64]model.AgentTags {
 	ret := make(map[int64]model.AgentTags, 4096)
 	for _, dat := range dats {
 		ret[dat.MinionID] = append(ret[dat.MinionID],

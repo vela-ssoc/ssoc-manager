@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	model2 "github.com/vela-ssoc/ssoc-common-mb/dal/model"
+	modelv1 "github.com/vela-ssoc/ssoc-common-mb/dal/model"
 	"github.com/vela-ssoc/ssoc-common-mb/datalayer/model"
 	"github.com/vela-ssoc/ssoc-common-mb/datalayer/polydb"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -64,7 +64,7 @@ func (brk *Broker) Exec(ctx context.Context) error {
 	return err
 }
 
-func (brk *Broker) convertBroker(old *model2.Broker) *model.Broker {
+func (brk *Broker) convertBroker(old *modelv1.Broker) *model.Broker {
 	return &model.Broker{
 		IDV1:    old.ID,
 		Name:    old.Name,
