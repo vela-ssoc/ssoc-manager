@@ -1,4 +1,5 @@
 export interface OAuthConfig {
+  name: string
   enabled: boolean
   client_id: string
   client_secret: string
@@ -12,6 +13,7 @@ export interface OAuthConfig {
 }
 
 export interface OAuthConfigForm {
+  name: string
   enabled: boolean
   client_id: string
   client_secret: string

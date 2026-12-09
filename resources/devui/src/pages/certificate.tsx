@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import type { ReactNode } from "react"
 import {
   FileBadge,
   Pencil,
@@ -13,7 +12,6 @@ import {
 import { z } from "zod"
 
 import { TooltipHint } from "@/components/tooltip-hint"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -110,25 +108,27 @@ export function CertificatePage() {
             setDialogOpen(true)
           }}
         >
-          <Plus /> 新建证书
+          <Plus /> 新建
         </Button>
-        <span className="text-muted-foreground ml-auto text-xs">
+        <span className="text-muted-foreground ml-auto inline-flex h-6 items-center rounded-md border px-2 text-[11px] tabular-nums">
           {loading ? "加载中…" : `共 ${records.length} 张`}
         </span>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="min-h-0 flex-1 overflow-auto [scrollbar-gutter:stable]">
         {loading && records.length === 0 ? (
           <div className="text-muted-foreground flex h-full items-center justify-center text-sm">
             加载中…
           </div>
         ) : filtered.length === 0 ? (
-          <div className="text-muted-foreground flex h-full flex-col items-center justify-center gap-2 text-sm">
-            <FileBadge className="size-9 opacity-40" />
+          <div className="text-muted-foreground flex h-full flex-col items-center justify-center gap-3 text-xs">
+            <span className="bg-muted/40 grid size-10 place-items-center rounded-md border">
+              <FileBadge className="size-5 opacity-60" />
+            </span>
             <span>{records.length === 0 ? "暂无证书" : "没有匹配项"}</span>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 2xl:grid-cols-3">
             {filtered.map((cert) => (
               <CertificateCard
                 key={cert.id}
@@ -543,21 +543,27 @@ function CertificateCard({
   const shown = names.slice(0, MAX_NAMES)
 
   return (
-    <article className="group flex min-w-0 flex-col gap-3 rounded-md border bg-card p-3 transition-colors hover:bg-accent/20">
-      <div className="flex min-w-0 items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <TooltipHint content={cert.common_name || "未命名证书"}>
-            <h2 className="min-w-0 truncate text-sm font-semibold">
-              {cert.common_name || "未命名证书"}
-            </h2>
-          </TooltipHint>
+    <article className="group bg-card hover:border-foreground/15 flex min-w-0 flex-col gap-3 rounded-md border p-3.5 transition-colors">
+      <div className="flex min-w-0 items-start gap-2.5">
+        <span className="bg-muted/40 text-muted-foreground grid size-8 shrink-0 place-items-center rounded-md border">
+          <FileBadge className="size-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <TooltipHint content={cert.common_name || "未命名证书"}>
+              <h2 className="min-w-0 truncate text-[13px] leading-5 font-medium">
+                {cert.common_name || "未命名证书"}
+              </h2>
+            </TooltipHint>
+            <ExpiryBadge days={days} />
+          </div>
           <TooltipHint content={cert.certificate_sha256 || "—"}>
-            <span className="text-muted-foreground truncate font-mono text-[10px]">
-              {shortHash(cert.certificate_sha256)}
-            </span>
+            <p className="text-muted-foreground/80 mt-0.5 truncate font-mono text-[10px]">
+              SHA256 · {shortHash(cert.certificate_sha256)}
+            </p>
           </TooltipHint>
         </div>
-        <div className="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+        <div className="flex shrink-0 items-center gap-0.5 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
           <TooltipHint content="编辑">
             <Button
               variant="ghost"
@@ -573,7 +579,7 @@ function CertificateCard({
             <Button
               variant="ghost"
               size="icon"
-              className="text-destructive size-7"
+              className="text-muted-foreground hover:text-red-600 dark:hover:text-red-400 size-7"
               aria-label="删除证书"
               onClick={onDelete}
             >
@@ -583,7 +589,7 @@ function CertificateCard({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-x-4 gap-y-2">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 border-t pt-3">
         <CertField
           label="签发者"
           value={
@@ -600,79 +606,72 @@ function CertificateCard({
         <CertField
           label="过期时间"
           value={cert.not_after ? formatDateTime(cert.not_after) : "—"}
-          suffix={
-            days === null ? undefined : (
-              <span
-                className={cn(
-                  "shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] leading-none font-medium",
-                  expiryChipTone(days)
-                )}
-              >
-                {days < 0 ? "已过期" : `${days} 天`}
-              </span>
-            )
-          }
         />
-      </div>
+      </dl>
 
       {shown.length > 0 && (
         <div className="flex min-w-0 flex-wrap items-center gap-1">
           {shown.map((name) => (
-            <Badge
-              key={name}
-              variant="secondary"
-              className="max-w-40 truncate text-[10px] font-normal"
-            >
-              {name}
-            </Badge>
+            <TooltipHint key={name} content={name}>
+              <span className="bg-muted/40 text-muted-foreground inline-flex h-5 max-w-40 items-center truncate rounded border px-1.5 font-mono text-[10px]">
+                {name}
+              </span>
+            </TooltipHint>
           ))}
           {names.length > shown.length && (
-            <Badge variant="outline" className="text-[10px] font-normal">
+            <span className="text-muted-foreground inline-flex h-5 items-center rounded border px-1.5 text-[10px]">
               +{names.length - shown.length}
-            </Badge>
+            </span>
           )}
         </div>
       )}
 
-      <div className="text-muted-foreground flex items-center justify-end gap-2 border-t pt-2 text-[11px]">
-        <span className="shrink-0">
-          {cert.updated_at ? formatDateTime(cert.updated_at) : "—"}
+      <div className="text-muted-foreground flex items-center justify-between gap-2 border-t pt-2.5 text-[10px]">
+        <span className="tabular-nums">{names.length} 个名称</span>
+        <span>
+          更新于 {cert.updated_at ? formatDateTime(cert.updated_at) : "—"}
         </span>
       </div>
     </article>
   )
 }
 
-function CertField({
-  label,
-  value,
-  suffix,
-}: {
-  label: string
-  value: string
-  suffix?: ReactNode
-}) {
+function CertField({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <div className="text-muted-foreground text-[11px]">{label}</div>
-      <div className="flex min-w-0 items-center gap-1.5 text-xs">
+      <dt className="text-muted-foreground text-[10px] tracking-wide">
+        {label}
+      </dt>
+      <dd className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs">
         <TooltipHint content={value}>
           <span className="min-w-0 truncate">{value}</span>
         </TooltipHint>
-        {suffix}
-      </div>
+      </dd>
     </div>
   )
 }
 
-function expiryChipTone(days: number): string {
-  if (days < 0) {
-    return "border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400"
-  }
-  if (days <= 15) {
-    return "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400"
-  }
-  return "border-green-500/40 bg-green-500/10 text-green-600 dark:text-green-400"
+function ExpiryBadge({ days }: { days: number | null }) {
+  if (days === null) return null
+  const expired = days < 0
+  const soon = days >= 0 && days <= 15
+  const tone = expired
+    ? { dot: "bg-red-500", text: "text-red-600 dark:text-red-400" }
+    : soon
+      ? { dot: "bg-amber-500", text: "text-amber-600 dark:text-amber-400" }
+      : { dot: "bg-green-500", text: "text-green-600 dark:text-green-400" }
+
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1.5 text-[10px] font-medium",
+        tone.text
+      )}
+    >
+      <span className={cn("size-1.5 rounded-full", tone.dot)} />
+      {expired ? "已过期" : `${days} 天`}
+    </span>
+  )
 }
 
 function namesOf(cert: Certificate): string[] {

@@ -211,7 +211,9 @@ func Exec(ctx context.Context, bootcfg config.Config) error {
 	if err = migration.Exec(ctx,
 		migration.NewUser(pdb, log),
 		migration.NewBroker(pdb, log),
-		migration.NewAgent(pdb, log), // 必须要晚于 Broker
+		migration.NewAgent(pdb, log),                        // 必须要晚于 Broker
+		migration.NewAgentServiceScript(pdb, log),           // 必须要晚于 Agent
+		migration.NewAgentServiceScriptDeployment(pdb, log), // 必须要晚于 AgentServiceScript
 	); err != nil {
 		log.Error("数据迁移出错", "err", err)
 		return err

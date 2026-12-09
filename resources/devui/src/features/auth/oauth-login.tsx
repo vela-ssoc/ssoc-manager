@@ -82,6 +82,7 @@ export function OAuthQrLogin({
   const [submitting, setSubmitting] = useState(false)
   const dark = useIsDark()
   const {
+    name,
     authorization_endpoint,
     client_id: clientId,
     redirect_uri: redirectUri,
@@ -142,7 +143,7 @@ export function OAuthQrLogin({
         >
           <iframe
             key={frameUrl}
-            title="扫码登录"
+            title={`${name || "扫码"}登录`}
             src={frameUrl}
             sandbox="allow-scripts allow-same-origin"
             className="block border-0"
@@ -190,7 +191,7 @@ export function OAuthQrLogin({
           href={authUrl}
           className="text-muted-foreground hover:text-primary text-xs underline underline-offset-2"
         >
-          咚咚统一登录认证
+          {name || "咚咚统一登录认证"}
         </a>
       )}
     </div>

@@ -24,19 +24,33 @@ const COLORS = [
 ]
 
 const BROKER_LABEL = metricsLabel("ssoc-broker")
-const WINDOW_SECONDS = 6 * 60 * 60
-const STEP_SECONDS = 120
 
-export function brokerMetricWindow(): MonitorWindow {
+export const BROKER_METRIC_RANGES = [
+  { key: "1h", label: "1h", seconds: 60 * 60, step: 60 },
+  { key: "6h", label: "6h", seconds: 6 * 60 * 60, step: 120 },
+  { key: "24h", label: "24h", seconds: 24 * 60 * 60, step: 300 },
+  { key: "7d", label: "7d", seconds: 7 * 24 * 60 * 60, step: 1800 },
+] as const
+
+export type BrokerMetricRange = (typeof BROKER_METRIC_RANGES)[number]["key"]
+
+export function brokerMetricWindow(range: BrokerMetricRange = "6h"): MonitorWindow {
   const end = Math.floor(Date.now() / 1000)
-  return { start: end - WINDOW_SECONDS, end, step: STEP_SECONDS }
+  const preset =
+    BROKER_METRIC_RANGES.find((item) => item.key === range) ??
+    BROKER_METRIC_RANGES[1]
+  return { start: end - preset.seconds, end, step: preset.step }
 }
 
 export async function fetchBrokerMetrics(
-  window: MonitorWindow
+  window: MonitorWindow,
+  instances?: string[]
 ): Promise<Record<string, BrokerMetricData>> {
   const step = `${window.step}s`
-  const label = BROKER_LABEL
+  const label =
+    instances && instances.length
+      ? `${BROKER_LABEL},instance=~"${instances.join("|")}"`
+      : BROKER_LABEL
 
   const [cpuRes, memUsedRes, memTotalRes, netRecvRes, netSentRes] =
     await Promise.all([

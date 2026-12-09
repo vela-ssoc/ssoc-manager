@@ -3,6 +3,7 @@ import { CalendarClock, Loader2, RefreshCw, Trash2 } from "lucide-react"
 import { toast } from "@/lib/toast"
 
 import { Button } from "@/components/ui/button"
+import { SectionPanel } from "@/components/section-panel"
 import {
   Dialog,
   DialogContent,
@@ -64,41 +65,43 @@ export function CentralCrontab() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold">定时任务</h3>
-        <TooltipHint content="刷新">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7"
-            aria-label="刷新"
-            disabled={loading}
-            onClick={() => void load()}
-          >
-            <RefreshCw className="size-3.5" />
-          </Button>
-        </TooltipHint>
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-auto">
+    <div className="flex w-full flex-col gap-3">
+      <SectionPanel
+        icon={CalendarClock}
+        title="定时任务"
+        description={`共 ${records.length} 个`}
+        actions={
+          <TooltipHint content="刷新">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-muted-foreground size-6"
+              aria-label="刷新"
+              disabled={loading}
+              onClick={() => void load()}
+            >
+              <RefreshCw className="size-3.5" />
+            </Button>
+          </TooltipHint>
+        }
+        bodyClassName="p-0"
+      >
         {loading && records.length === 0 ? (
-          <div className="text-muted-foreground flex items-center gap-2 text-xs">
+          <div className="text-muted-foreground flex items-center gap-2 px-3 py-6 text-xs">
             <Loader2 className="size-3.5 animate-spin" />
             正在加载定时任务…
           </div>
         ) : records.length === 0 ? (
           <div className="text-muted-foreground flex flex-col items-center justify-center gap-2 py-10 text-xs">
-            <CalendarClock className="size-8 opacity-40" />
+            <CalendarClock className="size-6 opacity-40" />
             <span>暂无定时任务</span>
           </div>
         ) : (
-          <div className="overflow-hidden rounded-md border">
-            <div className="bg-muted/40 text-muted-foreground grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.4fr)_minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,1.2fr)_minmax(0,1fr)_2.5rem] border-b px-2 py-1 text-[11px]">
+          <div className="min-h-0 flex-1 overflow-auto">
+            <div className="text-muted-foreground grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.4fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,1fr)_2.5rem] border-b px-3 py-1.5 text-[10px]">
               <span>任务名</span>
               <span className="px-2">任务 ID</span>
               <span className="px-2">Cron 表达式</span>
-              <span className="px-2">方法</span>
               <span className="px-2">下次执行</span>
               <span className="px-2">超时</span>
               <span />
@@ -106,18 +109,19 @@ export function CentralCrontab() {
             {sorted.map((job) => (
               <div
                 key={job.id}
-                className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.4fr)_minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,1.2fr)_minmax(0,1fr)_2.5rem] items-center border-b px-2 py-1.5 text-xs last:border-b-0"
+                className="hover:bg-muted/30 grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.4fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,1fr)_2.5rem] items-center border-b px-3 py-1.5 text-xs last:border-b-0"
               >
                 <TooltipHint content={job.name}>
                   <span className="block truncate font-medium">{job.name}</span>
                 </TooltipHint>
                 <TooltipHint content={job.id}>
-                  <span className="block truncate px-2 font-mono">{job.id}</span>
+                  <span className="text-muted-foreground block truncate px-2 font-mono">
+                    {job.id}
+                  </span>
                 </TooltipHint>
                 <TooltipHint content={job.expr}>
                   <span className="block truncate px-2 font-mono">{job.expr}</span>
                 </TooltipHint>
-                <span className="px-2">{job.immediate ? "立即执行" : "按计划执行"}</span>
                 <span className="px-2 font-mono">{formatDateTime(job.next)}</span>
                 <span className="text-muted-foreground px-2">{formatTimeout(job.timeout)}</span>
                 <div className="flex justify-end">
@@ -125,11 +129,11 @@ export function CentralCrontab() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="text-muted-foreground hover:text-destructive size-7"
+                      className="text-muted-foreground hover:text-destructive size-6"
                       aria-label="删除任务"
                       onClick={() => setDeleteTarget(job)}
                     >
-                      <Trash2 />
+                      <Trash2 className="size-3.5" />
                     </Button>
                   </TooltipHint>
                 </div>
@@ -137,7 +141,7 @@ export function CentralCrontab() {
             ))}
           </div>
         )}
-      </div>
+      </SectionPanel>
 
       <Dialog
         open={deleteTarget !== null}

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { toast } from "@/lib/toast"
 import { ExternalLink, Network, Pencil, Plus, Search, Trash2 } from "lucide-react"
 
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -13,14 +12,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import { formatDateTime } from "@/lib/format"
 import { TooltipHint } from "@/components/tooltip-hint"
 import { reverseProxyApi } from "@/features/reverse-proxy/api"
@@ -100,7 +91,7 @@ export function ReverseProxiesPage() {
 
   return (
     <div className="flex h-full flex-col gap-3 p-4">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-72 max-w-full">
           <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
           <Input
@@ -119,100 +110,122 @@ export function ReverseProxiesPage() {
         >
           <Plus /> 新建
         </Button>
+        <span className="text-muted-foreground ml-auto inline-flex h-6 items-center rounded-md border px-2 text-[11px] tabular-nums">
+          {loading ? "加载中…" : `共 ${records.length} 条`}
+        </span>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="min-h-0 flex-1 overflow-auto [scrollbar-gutter:stable]">
         {loading && records.length === 0 ? (
           <div className="text-muted-foreground flex h-full items-center justify-center text-sm">
             加载中…
           </div>
         ) : filtered.length === 0 ? (
-          <div className="text-muted-foreground flex h-full flex-col items-center justify-center gap-2 text-sm">
-            <Network className="size-9 opacity-40" />
+          <div className="text-muted-foreground flex h-full flex-col items-center justify-center gap-3 text-xs">
+            <span className="bg-muted/40 grid size-10 place-items-center rounded-md border">
+              <Network className="size-5 opacity-60" />
+            </span>
             <span>{records.length === 0 ? "暂无反向代理" : "没有匹配项"}</span>
           </div>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>名称</TableHead>
-                <TableHead>路径</TableHead>
-                <TableHead>上游</TableHead>
-                <TableHead>Header</TableHead>
-                <TableHead className="w-[18ch]">启用节点</TableHead>
-                <TableHead>更新时间</TableHead>
-                <TableHead className="text-right">操作</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filtered.map((item) => {
-                const headers = Object.entries(item.header ?? {})
-                return (
-                  <TableRow key={item.location}>
-                    <TableCell className="w-[20ch] max-w-[20ch] font-medium">
-                      <TooltipHint content={item.name}>
-                        <span className="block truncate">{item.name}</span>
-                      </TooltipHint>
-                    </TableCell>
-                    <TableCell className="font-mono text-xs">{item.location}</TableCell>
-                    <TableCell className="w-[30ch] max-w-[30ch]">
-                      <TooltipHint content={item.upstream}>
-                        <span className="block truncate">{item.upstream}</span>
-                      </TooltipHint>
-                    </TableCell>
-                    <TableCell>
-                      {headers.length ? (
-                        <TooltipHint content={headers.map(([key, value]) => `${key}: ${value}`).join("\n")}>
-                          <div className="flex max-w-80 items-center gap-1 overflow-hidden whitespace-nowrap">
-                            {headers.slice(0, 3).map(([key]) => (
-                              <Badge
-                                key={key}
-                                variant="secondary"
-                                className="max-w-28 shrink-0 truncate"
-                              >
-                                {key}
-                              </Badge>
-                            ))}
-                            {headers.length > 3 && (
-                              <Badge variant="outline" className="shrink-0">
-                                +{headers.length - 3}
-                              </Badge>
-                            )}
-                          </div>
-                        </TooltipHint>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex gap-1">
-                        {item.manager && (
-                          <TooltipHint content="在新标签页打开">
-                            <Badge variant="outline" asChild>
-                              <a
-                                href={`${window.location.origin}/api/v3/reverse/${item.location}`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="cursor-pointer hover:bg-accent"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                中心端
-                                <ExternalLink className="size-3" />
-                              </a>
-                            </Badge>
+          <div className="bg-card overflow-x-auto rounded-lg border">
+            <div className="min-w-[880px]">
+              <div className="text-muted-foreground grid grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_8.5rem_8.5rem_3.5rem] items-center gap-3 border-b px-4 py-2 text-[10px] font-medium">
+                <span>名称 / 路径</span>
+                <span>上游</span>
+                <span>Header</span>
+                <span>启用节点</span>
+                <span>更新时间</span>
+                <span className="text-right">操作</span>
+              </div>
+              <div className="divide-y">
+                {filtered.map((item) => {
+                  const headers = Object.entries(item.header ?? {})
+                  return (
+                    <div
+                      key={item.location}
+                      className="group hover:bg-accent/40 grid grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_8.5rem_8.5rem_3.5rem] items-center gap-3 px-4 py-2.5 transition-colors"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="bg-muted/40 text-muted-foreground grid size-7 shrink-0 place-items-center rounded-md border">
+                          <Network className="size-3.5" />
+                        </span>
+                        <div className="min-w-0">
+                          <TooltipHint content={item.name}>
+                            <div className="truncate text-[13px] font-medium">
+                              {item.name}
+                            </div>
                           </TooltipHint>
-                        )}
-                        {item.broker && <Badge variant="outline">中继节点</Badge>}
-                        {!item.manager && !item.broker && (
-                          <span className="text-muted-foreground">—</span>
+                          <div className="text-muted-foreground truncate font-mono text-[10px]">
+                          /{item.location}
+                          </div>
+                        </div>
+                      </div>
+
+                      <TooltipHint content={item.upstream}>
+                        <span className="text-muted-foreground min-w-0 truncate font-mono text-[11px]">
+                          {item.upstream}
+                        </span>
+                      </TooltipHint>
+
+                      <div className="min-w-0">
+                        {headers.length ? (
+                          <TooltipHint
+                            content={headers
+                              .map(([key, value]) => `${key}: ${value}`)
+                              .join("\n")}
+                          >
+                            <div className="flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap">
+                              {headers.slice(0, 2).map(([key]) => (
+                                <span
+                                  key={key}
+                                  className="bg-muted/40 text-muted-foreground inline-flex h-5 max-w-24 shrink-0 items-center truncate rounded border px-1.5 font-mono text-[10px]"
+                                >
+                                  {key}
+                                </span>
+                              ))}
+                              {headers.length > 2 && (
+                                <span className="text-muted-foreground inline-flex h-5 shrink-0 items-center rounded border px-1.5 text-[10px]">
+                                +{headers.length - 2}
+                                </span>
+                              )}
+                            </div>
+                          </TooltipHint>
+                        ) : (
+                          <span className="text-muted-foreground text-xs">—</span>
                         )}
                       </div>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground text-xs">
-                      {formatDateTime(item.updated_at)}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex justify-end gap-1">
+
+                      <div className="flex flex-wrap items-center gap-1">
+                        {item.manager && (
+                          <TooltipHint content="在新标签页打开">
+                            <a
+                              href={`${window.location.origin}/api/v3/reverse/${item.location}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-muted-foreground hover:text-foreground inline-flex h-5 items-center gap-1 rounded border px-1.5 text-[10px] transition-colors"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                            中心端
+                              <ExternalLink className="size-2.5" />
+                            </a>
+                          </TooltipHint>
+                        )}
+                        {item.broker && (
+                          <span className="text-muted-foreground inline-flex h-5 items-center rounded border px-1.5 text-[10px]">
+                          中继节点
+                          </span>
+                        )}
+                        {!item.manager && !item.broker && (
+                          <span className="text-muted-foreground text-xs">—</span>
+                        )}
+                      </div>
+
+                      <span className="text-muted-foreground text-[10px] tabular-nums">
+                        {formatDateTime(item.updated_at)}
+                      </span>
+
+                      <div className="flex justify-end gap-0.5 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
                         <TooltipHint content="编辑">
                           <Button
                             variant="ghost"
@@ -231,7 +244,7 @@ export function ReverseProxiesPage() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="size-7 text-destructive"
+                            className="text-muted-foreground hover:text-red-600 dark:hover:text-red-400 size-7"
                             aria-label="删除"
                             onClick={() => setDeleteTarget(item)}
                           >
@@ -239,12 +252,12 @@ export function ReverseProxiesPage() {
                           </Button>
                         </TooltipHint>
                       </div>
-                    </TableCell>
-                  </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
         )}
       </div>
 

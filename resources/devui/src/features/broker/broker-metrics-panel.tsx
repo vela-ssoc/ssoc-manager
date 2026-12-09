@@ -21,7 +21,7 @@ export function BrokerMetricsPanel({
         {[0, 1, 2].map((index) => (
           <div
             key={index}
-            className="h-[4.75rem] animate-pulse rounded-md border bg-muted/30"
+            className="bg-muted/30 h-[6.5rem] animate-pulse rounded-lg border"
           />
         ))}
       </div>
@@ -30,7 +30,7 @@ export function BrokerMetricsPanel({
 
   if (error) {
     return (
-      <div className="text-muted-foreground flex min-h-20 flex-col items-center justify-center gap-2 rounded-md border border-dashed bg-card text-xs">
+      <div className="text-muted-foreground bg-card flex min-h-20 flex-col items-center justify-center gap-2 rounded-lg border border-dashed text-xs">
         <TriangleAlert className="size-4 opacity-60" />
         指标加载失败
       </div>

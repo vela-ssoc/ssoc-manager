@@ -13,7 +13,6 @@ import {
   FlaskConical,
   HardDrive,
   Home,
-  LogOut,
   MemoryStick,
   MonitorPlay,
   Network,
@@ -330,11 +329,10 @@ export function AppLayout() {
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
-                variant="destructive"
-                className="cursor-pointer py-2"
+                className="text-primary cursor-pointer py-2"
                 onSelect={() => setLogoutConfirmOpen(true)}
               >
-                <LogOut /> 退出登录
+                退出登录
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

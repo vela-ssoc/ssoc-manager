@@ -12,18 +12,25 @@ import { getToken } from "@/lib/http"
 import { usePictureInPicture } from "@/lib/use-picture-in-picture"
 import { useIsDark } from "@/features/zip-file/file-icon"
 
-const DARK_THEME: ITheme = {
-  background: "#000000",
-  foreground: "#e0e0e0",
-  cursor: "#e0e0e0",
-  selectionBackground: "#3a3a3a",
+function cssColor(name: string, fallback: string): string {
+  const value = getComputedStyle(document.documentElement)
+    .getPropertyValue(name)
+    .trim()
+  return value || fallback
 }
 
-const LIGHT_THEME: ITheme = {
-  background: "#f9f7f5",
-  foreground: "#1f1f1f",
-  cursor: "#1f1f1f",
-  selectionBackground: "#c8d6e5",
+function terminalTheme(dark: boolean): ITheme {
+  const background = cssColor("--card", dark ? "#0f1011" : "#ffffff")
+  const foreground = cssColor("--card-foreground", dark ? "#f7f8f8" : "#0f1011")
+  return {
+    background,
+    foreground,
+    cursor: foreground,
+    cursorAccent: background,
+    selectionBackground: dark
+      ? "rgba(255, 255, 255, 0.14)"
+      : "rgba(15, 16, 17, 0.12)",
+  }
 }
 
 export function WebTerminal({ path, title }: { path: string; title?: string }) {
@@ -49,9 +56,10 @@ export function WebTerminal({ path, title }: { path: string; title?: string }) {
   })
 
   useEffect(() => {
-    if (termRef.current) {
-      termRef.current.options.theme = dark ? DARK_THEME : LIGHT_THEME
-    }
+    const term = termRef.current
+    if (!term) return
+    term.options.theme = terminalTheme(dark)
+    term.refresh(0, Math.max(0, term.rows - 1))
   }, [dark])
 
   useEffect(() => {
@@ -64,9 +72,9 @@ export function WebTerminal({ path, title }: { path: string; title?: string }) {
       fontFamily:
         'SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace',
       fontSize: 13,
-      theme: document.documentElement.classList.contains("dark")
-        ? DARK_THEME
-        : LIGHT_THEME,
+      theme: terminalTheme(
+        document.documentElement.classList.contains("dark")
+      ),
     })
     termRef.current = term
     const fit = new FitAddon()
@@ -264,7 +272,7 @@ export function WebTerminal({ path, title }: { path: string; title?: string }) {
   }, [path, sendResize])
 
   return (
-    <div className="relative h-full w-full overflow-hidden rounded-md border bg-background p-2">
+    <div className="bg-card relative h-full w-full overflow-hidden rounded-lg border p-2">
       {pip.supported && !pip.active && (
         <TooltipHint content="画中画打开">
           <button

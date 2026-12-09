@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "@/lib/toast"
-import { ArrowDown, ArrowUp, ChevronsUpDown, RefreshCw, TriangleAlert, XCircle } from "lucide-react"
+import { ArrowDown, ArrowUp, ChevronsUpDown, GitBranch, RefreshCw, TriangleAlert, XCircle } from "lucide-react"
 
+import { SectionPanel } from "@/components/section-panel"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -104,118 +105,122 @@ export function SubstreamsPanel({
   }
 
   return (
-    <div className="grid gap-3">
-      <div className="flex items-center justify-between">
-        <div className="text-muted-foreground text-xs">
-          共 {records.length} 条活跃子流
+    <>
+      <SectionPanel
+        icon={GitBranch}
+        title="活跃子流"
+        description={`共 ${records.length} 条`}
+        actions={
+          <TooltipHint content="刷新">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-muted-foreground size-6"
+              aria-label="刷新"
+              disabled={loading}
+              onClick={() => void refresh()}
+            >
+              <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
+            </Button>
+          </TooltipHint>
+        }
+        bodyClassName="p-0"
+      >
+        <div className="overflow-x-auto">
+          <table className="w-full table-fixed text-xs">
+            <thead>
+              <tr className="text-muted-foreground border-b text-[10px]">
+                <SortableTh
+                  className="w-48 text-left"
+                  active={sort.key === "id"}
+                  desc={sort.desc}
+                  onClick={() => toggleSort("id")}
+                >
+                  子流 ID
+                </SortableTh>
+                <SortableTh
+                  className="w-28 text-right"
+                  align="right"
+                  active={sort.key === "rx"}
+                  desc={sort.desc}
+                  onClick={() => toggleSort("rx")}
+                >
+                  接收
+                </SortableTh>
+                <SortableTh
+                  className="w-28 text-right"
+                  align="right"
+                  active={sort.key === "tx"}
+                  desc={sort.desc}
+                  onClick={() => toggleSort("tx")}
+                >
+                  发送
+                </SortableTh>
+                <SortableTh
+                  className="text-left"
+                  active={sort.key === "established_at"}
+                  desc={sort.desc}
+                  onClick={() => toggleSort("established_at")}
+                >
+                  建立时间
+                </SortableTh>
+                <SortableTh
+                  className="w-28 text-right"
+                  align="right"
+                  active={sort.key === "duration"}
+                  desc={sort.desc}
+                  onClick={() => toggleSort("duration")}
+                >
+                  持续时间
+                </SortableTh>
+                <th className="w-16 px-3 py-1.5" />
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map((item) => (
+                <tr key={item.id} className="hover:bg-muted/30 border-b last:border-b-0">
+                  <td className="px-3 py-1.5">
+                    <TooltipHint content={item.id}>
+                      <div className="truncate font-mono">{item.id}</div>
+                    </TooltipHint>
+                  </td>
+                  <td className="px-3 py-1.5 text-right font-mono">
+                    {formatBytes(item.rx ?? 0)}
+                  </td>
+                  <td className="px-3 py-1.5 text-right font-mono">
+                    {formatBytes(item.tx ?? 0)}
+                  </td>
+                  <td className="px-3 py-1.5">
+                    {item.established_at ? formatDateTime(item.established_at) : "—"}
+                  </td>
+                  <td className="px-3 py-1.5 text-right font-mono">
+                    {duration(item.established_at, now)}
+                  </td>
+                  <td className="px-3 py-1.5 text-right">
+                    <TooltipHint content="结束子流">
+                      <button
+                        type="button"
+                        className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive ml-auto flex size-6 items-center justify-center rounded transition-colors"
+                        aria-label="结束子流"
+                        onClick={() => setKillTarget(item)}
+                      >
+                        <XCircle className="size-3.5" />
+                      </button>
+                    </TooltipHint>
+                  </td>
+                </tr>
+              ))}
+              {records.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="text-muted-foreground px-3 py-6 text-center">
+                    {loading ? "加载中…" : "暂无活跃子流"}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
         </div>
-        <TooltipHint content="刷新">
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-7"
-            disabled={loading}
-            onClick={() => void refresh()}
-          >
-            <RefreshCw className={cn(loading && "animate-spin")} /> 刷新
-          </Button>
-        </TooltipHint>
-      </div>
-
-      <div className="overflow-hidden rounded-md border">
-        <table className="w-full table-fixed text-xs">
-          <thead>
-            <tr className="bg-muted/40 text-muted-foreground border-b">
-              <SortableTh
-                className="w-48 text-left"
-                active={sort.key === "id"}
-                desc={sort.desc}
-                onClick={() => toggleSort("id")}
-              >
-                子流 ID
-              </SortableTh>
-              <SortableTh
-                className="w-28 text-right"
-                align="right"
-                active={sort.key === "rx"}
-                desc={sort.desc}
-                onClick={() => toggleSort("rx")}
-              >
-                接收
-              </SortableTh>
-              <SortableTh
-                className="w-28 text-right"
-                align="right"
-                active={sort.key === "tx"}
-                desc={sort.desc}
-                onClick={() => toggleSort("tx")}
-              >
-                发送
-              </SortableTh>
-              <SortableTh
-                className="text-left"
-                active={sort.key === "established_at"}
-                desc={sort.desc}
-                onClick={() => toggleSort("established_at")}
-              >
-                建立时间
-              </SortableTh>
-              <SortableTh
-                className="w-28 text-right"
-                align="right"
-                active={sort.key === "duration"}
-                desc={sort.desc}
-                onClick={() => toggleSort("duration")}
-              >
-                持续时间
-              </SortableTh>
-              <th className="w-16 px-3 py-1.5" />
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.map((item) => (
-              <tr key={item.id} className="border-b last:border-b-0">
-                <td className="px-3 py-1.5">
-                  <TooltipHint content={item.id}>
-                    <div className="truncate font-mono">{item.id}</div>
-                  </TooltipHint>
-                </td>
-                <td className="px-3 py-1.5 text-right font-mono">
-                  {formatBytes(item.rx ?? 0)}
-                </td>
-                <td className="px-3 py-1.5 text-right font-mono">
-                  {formatBytes(item.tx ?? 0)}
-                </td>
-                <td className="px-3 py-1.5">
-                  {item.established_at ? formatDateTime(item.established_at) : "—"}
-                </td>
-                <td className="px-3 py-1.5 text-right font-mono">
-                  {duration(item.established_at, now)}
-                </td>
-                <td className="px-3 py-1.5 text-right">
-                  <TooltipHint content="结束子流">
-                    <button
-                      type="button"
-                      className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive ml-auto flex size-6 items-center justify-center rounded transition-colors"
-                      aria-label="结束子流"
-                      onClick={() => setKillTarget(item)}
-                    >
-                      <XCircle className="size-3.5" />
-                    </button>
-                  </TooltipHint>
-                </td>
-              </tr>
-            ))}
-            {records.length === 0 && (
-              <tr>
-                <td colSpan={6} className="text-muted-foreground px-3 py-6 text-center">
-                  {loading ? "加载中…" : "暂无活跃子流"}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      </SectionPanel>
 
       <Dialog open={killTarget !== null} onOpenChange={(open) => !open && setKillTarget(null)}>
         <DialogContent className="sm:max-w-sm">
@@ -240,7 +245,7 @@ export function SubstreamsPanel({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   )
 }
 

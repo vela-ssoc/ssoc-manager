@@ -1,20 +1,25 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import {
+  Activity,
+  Boxes,
+  Copy,
   FileText,
   ListTree,
   Loader2,
   Network,
   RefreshCw,
   Search,
+  Terminal,
 } from "lucide-react"
 
+import { DetailField } from "@/components/detail-field"
+import { FieldGrid, SectionPanel } from "@/components/section-panel"
 import { TooltipHint } from "@/components/tooltip-hint"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
@@ -224,7 +229,6 @@ function ProcessDetailDialog({
   const [openFilesLoading, setOpenFilesLoading] = useState(false)
   const [connectionsError, setConnectionsError] = useState(false)
   const [openFilesError, setOpenFilesError] = useState(false)
-  const [detailToken, setDetailToken] = useState(0)
 
   useEffect(() => {
     if (!process) {
@@ -270,7 +274,7 @@ function ProcessDetailDialog({
     return () => {
       cancelled = true
     }
-  }, [detailToken, process, slug])
+  }, [process, slug])
 
   const sortedConnections = useMemo(
     () => [...connections].sort((a, b) => a.fd - b.fd),
@@ -288,97 +292,120 @@ function ProcessDetailDialog({
         if (!open) onClose()
       }}
     >
-      <DialogContent className="sm:max-w-5xl" aria-describedby={undefined}>
+      <DialogContent
+        className="gap-0 overflow-hidden p-0 sm:max-w-5xl"
+        aria-describedby={undefined}
+      >
         {process && (
           <>
-            <DialogHeader>
-              <div className="flex items-start justify-between gap-2 pr-8">
-                <div className="min-w-0">
-                  <DialogTitle className="flex min-w-0 items-baseline gap-2">
-                    <span className="truncate">{process.name || "未知进程"}</span>
-                    <span className="text-muted-foreground shrink-0 font-mono text-xs font-normal">
-                      PID {process.pid}
-                    </span>
+            <DialogHeader className="flex-row items-start gap-3 border-b py-3 pr-10 pl-4 text-left">
+              <span className="bg-muted/40 text-muted-foreground mt-0.5 grid size-7 shrink-0 place-items-center rounded-md border">
+                <Boxes className="size-3.5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex min-w-0 items-center gap-2">
+                  <DialogTitle className="truncate text-sm font-semibold">
+                    {process.name || "未知进程"}
                   </DialogTitle>
-                  <DialogDescription className="truncate">
-                    {process.cmdline || process.exe || "—"}
-                  </DialogDescription>
+                  <span className="text-muted-foreground shrink-0 rounded border px-1.5 py-0.5 font-mono text-[10px] leading-none">
+                    PID {process.pid}
+                  </span>
                 </div>
-                <TooltipHint content="刷新详情">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-7 shrink-0"
-                    aria-label="刷新详情"
-                    disabled={connectionsLoading || openFilesLoading}
-                    onClick={() => setDetailToken((token) => token + 1)}
-                  >
-                    <RefreshCw
-                      className={cn(
-                        "size-3.5",
-                        (connectionsLoading || openFilesLoading) && "animate-spin"
-                      )}
-                    />
-                  </Button>
-                </TooltipHint>
+                <DialogDescription className="mt-1 line-clamp-2 text-[11px] break-all">
+                  {process.cmdline || process.exe || "—"}
+                </DialogDescription>
               </div>
             </DialogHeader>
 
-            <div className="max-h-[70vh] space-y-4 overflow-y-auto pr-1">
-              <section className="grid gap-3">
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <InfoItem label="用户" value={process.username} />
-                  <InfoItem label="CPU" value={cpuText(process.cpu_percent)} />
-                  <InfoItem label="线程数" value={countText(process.num_threads)} />
-                  <InfoItem label="文件描述符" value={countText(process.num_fds)} />
-                  <InfoItem label="内存 RSS" value={memoryValue(process, "rss")} />
-                  <InfoItem label="内存 VMS" value={memoryValue(process, "vms")} />
-                  <InfoItem label="启动时间" value={processTime(process.created_at)} />
+            <div className="max-h-[70vh] min-w-0 space-y-3 overflow-y-auto px-4 py-3">
+              <SectionPanel icon={Activity} title="进程信息" bodyClassName="p-3">
+                <FieldGrid>
+                  <DetailField label="用户" value={process.username} />
+                  <DetailField label="CPU" value={cpuText(process.cpu_percent)} />
+                  <DetailField label="线程数" value={countText(process.num_threads)} />
+                  <DetailField
+                    label="文件描述符"
+                    value={countText(process.num_fds)}
+                  />
+                  <DetailField label="内存 RSS" value={memoryValue(process, "rss")} />
+                  <DetailField label="内存 VMS" value={memoryValue(process, "vms")} />
+                  <DetailField
+                    label="启动时间"
+                    value={processTime(process.created_at)}
+                  />
+                </FieldGrid>
+                <div className="mt-3 grid gap-2">
+                  <WrappedValue label="可执行文件" value={process.exe} />
+                  <WrappedValue label="工作目录" value={process.cwd} />
                 </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <InfoItem label="可执行文件" value={process.exe} mono />
-                  <InfoItem label="工作目录" value={process.cwd} mono />
-                </div>
-                <div className="grid gap-1">
-                  <div className="text-muted-foreground text-[11px]">命令行</div>
-                  <div className="bg-muted/30 rounded-md border px-2.5 py-1.5 font-mono text-xs break-all">
-                    {process.cmdline || "—"}
-                  </div>
-                </div>
-              </section>
+              </SectionPanel>
 
-              <section className="grid gap-2">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <Network className="text-muted-foreground size-3.5" />
-                    <h4 className="text-sm font-semibold">打开的连接</h4>
-                    <span className="text-muted-foreground text-xs">
-                      ({sortedConnections.length})
-                    </span>
-                  </div>
-                  {connectionsLoading && (
+              <SectionPanel
+                icon={Terminal}
+                title="命令行"
+                actions={
+                  process.cmdline ? (
+                    <TooltipHint content="复制命令">
+                      <button
+                        type="button"
+                        aria-label="复制命令"
+                        className="text-muted-foreground hover:bg-accent hover:text-foreground flex size-6 items-center justify-center rounded transition-colors"
+                        onClick={() => {
+                          void navigator.clipboard
+                            .writeText(process.cmdline)
+                            .then(() => toast.success("命令已复制"))
+                            .catch(() => toast.error("复制命令失败"))
+                        }}
+                      >
+                        <Copy className="size-3.5" />
+                      </button>
+                    </TooltipHint>
+                  ) : undefined
+                }
+                bodyClassName="p-3"
+              >
+                <div className="bg-muted/30 min-w-0 rounded-md border px-2.5 py-2 font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap">
+                  {process.cmdline || "—"}
+                </div>
+              </SectionPanel>
+
+              <SectionPanel
+                icon={Network}
+                title="打开的连接"
+                description={`${sortedConnections.length} 个`}
+                actions={
+                  connectionsLoading ? (
                     <Loader2 className="text-muted-foreground size-3.5 animate-spin" />
-                  )}
-                </div>
-
+                  ) : undefined
+                }
+                bodyClassName="p-0"
+              >
                 {connectionsError ? (
-                  <div className="text-muted-foreground rounded-md border border-dashed px-3 py-4 text-center text-xs">
-                    加载连接失败，请点击右上角刷新重试
-                  </div>
+                  <PanelEmpty text="加载连接失败，请点击右上角刷新重试" />
                 ) : sortedConnections.length === 0 ? (
-                  <div className="text-muted-foreground rounded-md border border-dashed px-3 py-4 text-center text-xs">
-                    {connectionsLoading ? "正在加载连接…" : "暂无连接"}
-                  </div>
+                  <PanelEmpty
+                    text={connectionsLoading ? "正在加载连接…" : "暂无连接"}
+                  />
                 ) : (
-                  <div className="overflow-x-auto rounded-md border">
+                  <div className="overflow-x-auto">
                     <table className="w-full min-w-[640px] table-fixed text-xs">
                       <thead>
-                        <tr className="bg-muted/40 text-muted-foreground border-b">
-                          <th className="w-14 px-2 py-1.5 text-right font-medium">FD</th>
-                          <th className="w-28 px-2 py-1.5 text-left font-medium">协议</th>
-                          <th className="px-2 py-1.5 text-left font-medium">本地地址</th>
-                          <th className="px-2 py-1.5 text-left font-medium">远端地址</th>
-                          <th className="w-28 px-2 py-1.5 text-left font-medium">状态</th>
+                        <tr className="text-muted-foreground border-b text-[10px]">
+                          <th className="w-14 px-3 py-1.5 text-right font-medium">
+                            FD
+                          </th>
+                          <th className="w-28 px-2 py-1.5 text-left font-medium">
+                            协议
+                          </th>
+                          <th className="px-2 py-1.5 text-left font-medium">
+                            本地地址
+                          </th>
+                          <th className="px-2 py-1.5 text-left font-medium">
+                            远端地址
+                          </th>
+                          <th className="w-28 px-3 py-1.5 text-left font-medium">
+                            状态
+                          </th>
                         </tr>
                       </thead>
                       <tbody>
@@ -388,12 +415,12 @@ function ProcessDetailDialog({
                           return (
                             <tr
                               key={`${connection.fd}-${index}`}
-                              className="border-b last:border-b-0"
+                              className="hover:bg-muted/30 border-b last:border-b-0"
                             >
-                              <td className="px-2 py-1.5 text-right font-mono">
+                              <td className="px-3 py-1.5 text-right font-mono">
                                 {connection.fd}
                               </td>
-                              <td className="px-2 py-1.5">
+                              <td className="text-muted-foreground px-2 py-1.5">
                                 {protocolText(connection)}
                               </td>
                               <td className="px-2 py-1.5">
@@ -406,7 +433,7 @@ function ProcessDetailDialog({
                                   <div className="truncate font-mono">{remote}</div>
                                 </TooltipHint>
                               </td>
-                              <td className="px-2 py-1.5">
+                              <td className="text-muted-foreground px-3 py-1.5">
                                 <TooltipHint content={connection.status || "—"}>
                                   <div className="truncate">
                                     {connection.status || "—"}
@@ -420,49 +447,46 @@ function ProcessDetailDialog({
                     </table>
                   </div>
                 )}
-              </section>
+              </SectionPanel>
 
-              <section className="grid gap-2">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <FileText className="text-muted-foreground size-3.5" />
-                    <h4 className="text-sm font-semibold">打开的文件</h4>
-                    <span className="text-muted-foreground text-xs">
-                      ({sortedOpenFiles.length})
-                    </span>
-                  </div>
-                  {openFilesLoading && (
+              <SectionPanel
+                icon={FileText}
+                title="打开的文件"
+                description={`${sortedOpenFiles.length} 个`}
+                actions={
+                  openFilesLoading ? (
                     <Loader2 className="text-muted-foreground size-3.5 animate-spin" />
-                  )}
-                </div>
-
+                  ) : undefined
+                }
+                bodyClassName="p-0"
+              >
                 {openFilesError ? (
-                  <div className="text-muted-foreground rounded-md border border-dashed px-3 py-4 text-center text-xs">
-                    加载文件失败，请点击右上角刷新重试
-                  </div>
+                  <PanelEmpty text="加载文件失败，请点击右上角刷新重试" />
                 ) : sortedOpenFiles.length === 0 ? (
-                  <div className="text-muted-foreground rounded-md border border-dashed px-3 py-4 text-center text-xs">
-                    {openFilesLoading ? "正在加载文件…" : "暂无文件"}
-                  </div>
+                  <PanelEmpty
+                    text={openFilesLoading ? "正在加载文件…" : "暂无文件"}
+                  />
                 ) : (
-                  <div className="overflow-x-auto rounded-md border">
+                  <div className="overflow-x-auto">
                     <table className="w-full min-w-[480px] table-fixed text-xs">
                       <thead>
-                        <tr className="bg-muted/40 text-muted-foreground border-b">
-                          <th className="w-14 px-2 py-1.5 text-right font-medium">FD</th>
-                          <th className="px-2 py-1.5 text-left font-medium">路径</th>
+                        <tr className="text-muted-foreground border-b text-[10px]">
+                          <th className="w-14 px-3 py-1.5 text-right font-medium">
+                            FD
+                          </th>
+                          <th className="px-3 py-1.5 text-left font-medium">路径</th>
                         </tr>
                       </thead>
                       <tbody>
                         {sortedOpenFiles.map((file, index) => (
                           <tr
                             key={`${file.fd}-${index}`}
-                            className="border-b last:border-b-0"
+                            className="hover:bg-muted/30 border-b last:border-b-0"
                           >
-                            <td className="px-2 py-1.5 text-right font-mono">
+                            <td className="px-3 py-1.5 text-right font-mono">
                               {file.fd}
                             </td>
-                            <td className="px-2 py-1.5">
+                            <td className="px-3 py-1.5">
                               <TooltipHint content={file.path || "—"}>
                                 <div className="truncate font-mono">
                                   {file.path || "—"}
@@ -475,14 +499,8 @@ function ProcessDetailDialog({
                     </table>
                   </div>
                 )}
-              </section>
+              </SectionPanel>
             </div>
-
-            <DialogFooter>
-              <Button variant="outline" onClick={onClose}>
-                关闭
-              </Button>
-            </DialogFooter>
           </>
         )}
       </DialogContent>
@@ -502,22 +520,20 @@ function Th({
   )
 }
 
-function InfoItem({
-  label,
-  value,
-  mono = false,
-}: {
-  label: string
-  value?: string
-  mono?: boolean
-}) {
+function WrappedValue({ label, value }: { label: string; value?: string }) {
   const text = value && value.trim() ? value : "—"
   return (
-    <div className="grid content-start gap-0.5">
-      <div className="text-muted-foreground text-[11px]">{label}</div>
-      <TooltipHint content={text}>
-        <div className={cn("truncate text-xs", mono && "font-mono")}>{text}</div>
-      </TooltipHint>
+    <div className="grid min-w-0 gap-1">
+      <span className="text-muted-foreground text-[10px] leading-none">{label}</span>
+      <span className="text-foreground font-mono text-xs break-all">{text}</span>
+    </div>
+  )
+}
+
+function PanelEmpty({ text }: { text: string }) {
+  return (
+    <div className="text-muted-foreground flex items-center justify-center px-3 py-6 text-xs">
+      {text}
     </div>
   )
 }

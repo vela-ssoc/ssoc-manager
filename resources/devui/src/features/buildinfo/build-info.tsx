@@ -1,5 +1,7 @@
-import { Loader2 } from "lucide-react"
+import { Boxes, Loader2, Package, Settings2 } from "lucide-react"
 
+import { DetailField } from "@/components/detail-field"
+import { FieldGrid, SectionPanel } from "@/components/section-panel"
 import { TooltipHint } from "@/components/tooltip-hint"
 import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -13,38 +15,44 @@ export function BuildInfoView({
   loading?: boolean
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      <section className="grid gap-3">
-        <h3 className="text-sm font-semibold">编译信息</h3>
-        {loading && !info ? (
-          <div className="text-muted-foreground flex items-center gap-2 text-xs">
-            <Loader2 className="size-3.5 animate-spin" />
-            正在加载编译信息…
-          </div>
-        ) : info ? (
-          <>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <InfoField label="版本号" value={info.version} />
-              <InfoField label="修订版本" value={info.revision} mono />
-              <InfoField label="平台" value={[info.goos, info.goarch].filter(Boolean).join("/")} />
-              <InfoField label="包路径" value={info.module} mono />
-              <InfoField label="运行用户" value={info.username} />
-              <InfoField label="工作目录" value={info.workdir} mono />
-              <InfoField
-                label="提交时间"
-                value={info.committed_at ? formatDateTime(info.committed_at) : undefined}
-              />
-              {info.build_info?.GoVersion && (
-                <InfoField label="Go 版本" value={info.build_info.GoVersion} mono />
-              )}
-            </div>
-
-            <BuildInfoDetail buildInfo={info.build_info} />
-          </>
+    <div className="flex w-full flex-col gap-3">
+      <SectionPanel
+        icon={Package}
+        title="编译信息"
+        description="当前程序的构建版本与源码信息"
+        actions={
+          loading ? (
+            <Loader2 className="text-muted-foreground size-3.5 animate-spin" />
+          ) : undefined
+        }
+      >
+        {info ? (
+          <FieldGrid>
+            <DetailField label="版本号" value={info.version} />
+            <DetailField label="修订版本" value={info.revision} mono />
+            <DetailField
+              label="平台"
+              value={[info.goos, info.goarch].filter(Boolean).join("/")}
+            />
+            <DetailField label="包路径" value={info.module} mono />
+            <DetailField label="运行用户" value={info.username} />
+            <DetailField label="工作目录" value={info.workdir} mono />
+            <DetailField
+              label="提交时间"
+              value={info.committed_at ? formatDateTime(info.committed_at) : undefined}
+            />
+            {info.build_info?.GoVersion && (
+              <DetailField label="Go 版本" value={info.build_info.GoVersion} mono />
+            )}
+          </FieldGrid>
         ) : (
-          <div className="text-muted-foreground text-xs">无法获取编译信息</div>
+          <p className="text-muted-foreground text-xs">
+            {loading ? "正在加载编译信息…" : "无法获取编译信息"}
+          </p>
         )}
-      </section>
+      </SectionPanel>
+
+      {info && <BuildInfoDetail buildInfo={info.build_info} />}
     </div>
   )
 }
@@ -57,92 +65,121 @@ function BuildInfoDetail({ buildInfo }: { buildInfo?: BuildModuleInfo }) {
   const settings = buildInfo.Settings ?? []
 
   return (
-    <div className="grid gap-3">
+    <>
       {main?.Path && (
-        <div className="grid gap-2">
-          <div className="text-muted-foreground text-[11px] font-medium">主模块</div>
-          <div className="overflow-hidden rounded-md border">
-            <div className="bg-muted/40 text-muted-foreground grid grid-cols-2 border-b px-2 py-1 text-[11px]">
-              <span>模块</span>
-              <span className="px-2">版本</span>
-            </div>
-            <div className="grid grid-cols-2 items-center px-2 py-1.5 text-xs">
-              <TooltipHint content={main.Path}>
-                <span className="truncate font-mono">{main.Path}</span>
-              </TooltipHint>
-              <span className="min-w-0 truncate px-2 font-mono">
-                {main.Version || "（本地）"}
-              </span>
-            </div>
-          </div>
-        </div>
+        <SectionPanel icon={Package} title="主模块" bodyClassName="p-0">
+          <table className="w-full table-fixed text-xs">
+            <thead>
+              <tr className="text-muted-foreground border-b text-[10px]">
+                <th className="px-3 py-1.5 text-left font-medium">模块</th>
+                <th className="w-64 px-3 py-1.5 text-left font-medium">版本</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td className="px-3 py-2">
+                  <TooltipHint content={main.Path}>
+                    <div className="truncate font-mono">{main.Path}</div>
+                  </TooltipHint>
+                </td>
+                <td className="px-3 py-2">
+                  <span className="text-muted-foreground truncate font-mono">
+                    {main.Version || "（本地）"}
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </SectionPanel>
       )}
 
       {settings.length > 0 && (
-        <div className="grid gap-2">
-          <div className="text-muted-foreground text-[11px] font-medium">
-            编译设置（{settings.length}）
-          </div>
-          <div className="overflow-hidden rounded-md border">
-            <div className="bg-muted/40 text-muted-foreground grid grid-cols-[2fr_3fr] border-b px-2 py-1 text-[11px]">
-              <span>键</span>
-              <span>值</span>
-            </div>
-            {settings.map((item) => (
-              <div
-                key={item.Key}
-                className="grid grid-cols-[2fr_3fr] items-center border-b px-2 py-1.5 text-xs last:border-b-0"
-              >
-                <span className="truncate pr-2 font-mono">{item.Key}</span>
-                <TooltipHint content={item.Value}>
-                  <span className="truncate font-mono">{item.Value || "—"}</span>
-                </TooltipHint>
-              </div>
-            ))}
-          </div>
-        </div>
+        <SectionPanel
+          icon={Settings2}
+          title="编译设置"
+          description={`${settings.length} 项`}
+          bodyClassName="max-h-80 overflow-y-auto p-0"
+        >
+          <table className="w-full table-fixed text-xs">
+            <thead className="bg-card sticky top-0 z-10">
+              <tr className="text-muted-foreground border-b text-[10px]">
+                <th className="w-56 px-3 py-1.5 text-left font-medium">键</th>
+                <th className="px-3 py-1.5 text-left font-medium">值</th>
+              </tr>
+            </thead>
+            <tbody>
+              {settings.map((item) => (
+                <tr key={item.Key} className="hover:bg-muted/30 border-b last:border-b-0">
+                  <td className="px-3 py-1.5 font-mono">{item.Key}</td>
+                  <td className="px-3 py-1.5">
+                    <TooltipHint content={item.Value}>
+                      <div className="truncate font-mono">{item.Value || "—"}</div>
+                    </TooltipHint>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </SectionPanel>
       )}
 
       {deps.length > 0 && (
-        <div className="grid gap-2">
-          <div className="text-muted-foreground text-[11px] font-medium">
-            依赖模块（{deps.length}）
-          </div>
-          <div className="overflow-hidden rounded-md border">
-            <div className="bg-muted/40 text-muted-foreground grid grid-cols-[3fr_2fr_3fr] border-b px-2 py-1 text-[11px]">
-              <span>模块</span>
-              <span className="px-2">版本</span>
-              <span>校验和</span>
-            </div>
-            {deps.map((dep, index) => (
-              <div
-                key={`${dep.Path}-${index}`}
-                className="grid grid-cols-[3fr_2fr_3fr] items-center border-b px-2 py-1.5 text-xs last:border-b-0"
-              >
-                <TooltipHint content={dep.Path ?? "—"}>
-                  <a
-                    href={goPkgDevUrl(dep.Path, dep.Version)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="truncate font-mono hover:underline"
-                  >
-                    {dep.Path || "—"}
-                  </a>
-                </TooltipHint>
-                <TooltipHint content={dep.Version ?? "—"}>
-                  <span className="min-w-0 truncate px-2 font-mono">
-                    {dep.Version || "—"}
-                  </span>
-                </TooltipHint>
-                <TooltipHint content={dep.Sum ?? "—"}>
-                  <span className="truncate font-mono">{dep.Sum || "—"}</span>
-                </TooltipHint>
-              </div>
-            ))}
-          </div>
-        </div>
+        <SectionPanel
+          icon={Boxes}
+          title="依赖模块"
+          description={`${deps.length} 项`}
+          bodyClassName="max-h-96 overflow-y-auto p-0"
+        >
+          <table className="w-full table-fixed text-xs">
+            <thead className="bg-card sticky top-0 z-10">
+              <tr className="text-muted-foreground border-b text-[10px]">
+                <th className="px-3 py-1.5 text-left font-medium">模块</th>
+                <th className="w-56 px-3 py-1.5 text-left font-medium">版本</th>
+                <th className="w-64 px-3 py-1.5 text-left font-medium">校验和</th>
+              </tr>
+            </thead>
+            <tbody>
+              {deps.map((dep, index) => (
+                <tr
+                  key={`${dep.Path}-${index}`}
+                  className="hover:bg-muted/30 border-b last:border-b-0"
+                >
+                  <td className="px-3 py-1.5">
+                    <TooltipHint content={dep.Path ?? "—"}>
+                      <a
+                        href={goPkgDevUrl(dep.Path, dep.Version)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={cn(
+                          "text-foreground block truncate font-mono hover:underline",
+                          "underline-offset-2"
+                        )}
+                      >
+                        {dep.Path || "—"}
+                      </a>
+                    </TooltipHint>
+                  </td>
+                  <td className="px-3 py-1.5">
+                    <TooltipHint content={dep.Version ?? "—"}>
+                      <div className="text-muted-foreground truncate font-mono">
+                        {dep.Version || "—"}
+                      </div>
+                    </TooltipHint>
+                  </td>
+                  <td className="px-3 py-1.5">
+                    <TooltipHint content={dep.Sum ?? "—"}>
+                      <div className="text-muted-foreground truncate font-mono">
+                        {dep.Sum || "—"}
+                      </div>
+                    </TooltipHint>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </SectionPanel>
       )}
-    </div>
+    </>
   )
 }
 
@@ -151,24 +188,4 @@ function goPkgDevUrl(path?: string, version?: string): string {
   return version
     ? `https://pkg.go.dev/${path}@${version}`
     : `https://pkg.go.dev/${path}`
-}
-
-function InfoField({
-  label,
-  value,
-  mono = false,
-}: {
-  label: string
-  value?: string
-  mono?: boolean
-}) {
-  const text = value && value.trim() ? value : "—"
-  return (
-    <div className="grid content-start gap-0.5">
-      <div className="text-muted-foreground text-[11px]">{label}</div>
-      <TooltipHint content={text}>
-        <div className={cn("truncate text-xs", mono && "font-mono")}>{text}</div>
-      </TooltipHint>
-    </div>
-  )
 }

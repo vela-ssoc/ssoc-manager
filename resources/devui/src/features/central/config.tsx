@@ -1,7 +1,21 @@
 import { useCallback, useEffect, useState } from "react"
-import { Check, Loader2, Pencil, Plus, Save, Trash2, TriangleAlert, X } from "lucide-react"
+import {
+  Check,
+  Database,
+  Loader2,
+  Pencil,
+  Plus,
+  Save,
+  ScrollText,
+  Server,
+  Trash2,
+  TriangleAlert,
+  X,
+} from "lucide-react"
 import { toast } from "@/lib/toast"
 
+import { DetailField } from "@/components/detail-field"
+import { FieldGrid, SectionPanel } from "@/components/section-panel"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -13,7 +27,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { TooltipHint } from "@/components/tooltip-hint"
-import { InfoTooltip } from "@/components/info-tooltip"
 import { cn } from "@/lib/utils"
 import { centralApi } from "./api"
 import type {
@@ -238,9 +251,11 @@ export function CentralConfigSection() {
   const changed = hasDiff(diffSections)
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold">配置信息</h3>
+    <div className="flex w-full flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-muted-foreground text-[11px]">
+          修改配置后需重启管理中心端才会生效
+        </p>
         {editing ? (
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm" disabled={saving} onClick={cancelEdit}>
@@ -251,39 +266,47 @@ export function CentralConfigSection() {
             </Button>
           </div>
         ) : (
-          <TooltipHint content="编辑配置">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-7"
-              aria-label="编辑配置"
-              onClick={() => setEditing(true)}
-            >
-              <Pencil className="size-3.5" />
-            </Button>
-          </TooltipHint>
+          <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+            <Pencil /> 编辑
+          </Button>
         )}
       </div>
 
-      <section className="grid gap-3">
-        <div className="flex items-center gap-1.5">
-          <h3 className="text-sm font-semibold">数据库配置</h3>
-          <InfoTooltip label="数据库配置说明">
-            数据库连接为启动参数，不可在线修改。
-          </InfoTooltip>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <ReadonlyField label="MongoDB 地址" value={boot.database?.uri} mono />
-          <ReadonlyField label="关系数据库地址" value={boot.database?.dsn} mono />
-        </div>
-      </section>
+      <SectionPanel
+        icon={Database}
+        title="数据库配置"
+        description="启动参数，不可在线修改"
+      >
+        <FieldGrid>
+          <DetailField label="MongoDB 地址" value={boot.database?.uri} mono />
+          <DetailField label="关系数据库地址" value={boot.database?.dsn} mono />
+        </FieldGrid>
+      </SectionPanel>
 
-      <section className="grid gap-3">
-        <h3 className="text-sm font-semibold">服务配置</h3>
+      <SectionPanel
+        icon={Server}
+        title="服务配置"
+        description="监听地址与静态资源映射"
+        actions={
+          editing ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-6 gap-1 px-1.5 text-[11px]"
+              onClick={addStatic}
+            >
+              <Plus className="size-3" /> 添加映射
+            </Button>
+          ) : undefined
+        }
+      >
         {editing ? (
-          <>
+          <div className="grid gap-3">
             <div className="grid gap-1.5">
-              <Label htmlFor="central-server-addr">监听地址</Label>
+              <Label htmlFor="central-server-addr" className="text-xs font-normal">
+                监听地址
+              </Label>
               <Input
                 id="central-server-addr"
                 value={form.server.addr}
@@ -297,80 +320,75 @@ export function CentralConfigSection() {
               />
             </div>
 
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground text-[11px] font-medium">
-                静态资源映射
-              </span>
-              <Button type="button" variant="outline" size="sm" onClick={addStatic}>
-                <Plus /> 添加
-              </Button>
-            </div>
-            <div className="grid gap-2">
-              {Object.entries(form.server.static).map(([path, item]) => (
-                <div
-                  key={path}
-                  className="grid grid-cols-[1fr_auto_1.5fr_auto] items-center gap-2"
-                >
-                  <StaticInput
-                    value={path}
-                    placeholder="请求路径，如 /devui"
-                    onCommit={(value) => renameStatic(path, value)}
-                  />
-                  <Select
-                    value={item.spa ? "on" : "off"}
-                    onValueChange={(value) => updateStatic(path, { spa: value === "on" })}
+            <div className="grid gap-1.5">
+              <span className="text-muted-foreground text-[10px]">静态资源映射</span>
+              <div className="grid gap-1.5">
+                {Object.entries(form.server.static).map(([path, item]) => (
+                  <div
+                    key={path}
+                    className="grid grid-cols-[1fr_auto_1.5fr_auto] items-center gap-1.5"
                   >
-                    <SelectTrigger className="w-28">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="off">非 SPA</SelectItem>
-                      <SelectItem value="on">SPA</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <Input
-                    value={item.dir}
-                    placeholder="目录，如 resources/static/devui/"
-                    onChange={(event) => updateStatic(path, { dir: event.target.value })}
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="text-muted-foreground hover:text-destructive size-8"
-                    aria-label="移除映射"
-                    onClick={() => removeStatic(path)}
-                  >
-                    <Trash2 />
-                  </Button>
-                </div>
-              ))}
-              {Object.keys(form.server.static).length === 0 && (
-                <p className="text-muted-foreground text-xs">暂无静态资源映射</p>
-              )}
+                    <StaticInput
+                      value={path}
+                      placeholder="请求路径，如 /devui"
+                      onCommit={(value) => renameStatic(path, value)}
+                    />
+                    <Select
+                      value={item.spa ? "on" : "off"}
+                      onValueChange={(value) => updateStatic(path, { spa: value === "on" })}
+                    >
+                      <SelectTrigger className="w-24">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="off">非 SPA</SelectItem>
+                        <SelectItem value="on">SPA</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Input
+                      value={item.dir}
+                      placeholder="目录，如 resources/static/devui/"
+                      onChange={(event) => updateStatic(path, { dir: event.target.value })}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="text-muted-foreground hover:text-destructive size-8"
+                      aria-label="移除映射"
+                      onClick={() => removeStatic(path)}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </div>
+                ))}
+                {Object.keys(form.server.static).length === 0 && (
+                  <p className="text-muted-foreground text-xs">暂无静态资源映射</p>
+                )}
+              </div>
             </div>
-          </>
+          </div>
         ) : (
-          <>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <ReadonlyField label="监听地址" value={form.server.addr} mono />
-            </div>
+          <div className="grid gap-3">
+            <FieldGrid>
+              <DetailField label="监听地址" value={form.server.addr} mono />
+            </FieldGrid>
             {readonlyStatics.length > 0 && (
               <div className="overflow-hidden rounded-md border">
-                <div className="bg-muted/40 text-muted-foreground grid grid-cols-[3fr_2fr_5fr] border-b px-2 py-1 text-[11px]">
+                <div className="text-muted-foreground grid grid-cols-[3fr_2fr_5fr] border-b px-3 py-1.5 text-[10px]">
                   <span>请求路径</span>
-                  <span className="px-2">单页面应用（SPA）</span>
+                  <span>单页面应用（SPA）</span>
                   <span>目录</span>
                 </div>
                 {readonlyStatics.map(([path, item]) => (
                   <div
                     key={path}
-                    className="grid grid-cols-[3fr_2fr_5fr] items-center border-b px-2 py-1.5 text-xs last:border-b-0"
+                    className="hover:bg-muted/30 grid grid-cols-[3fr_2fr_5fr] items-center border-b px-3 py-2 text-xs last:border-b-0"
                   >
                     <TooltipHint content={path}>
-                      <span className="truncate font-mono">{path}</span>
+                      <span className="truncate pr-2 font-mono">{path}</span>
                     </TooltipHint>
-                    <span className="text-muted-foreground px-2">
+                    <span className="text-muted-foreground">
                       {item.spa ? "是" : "否"}
                     </span>
                     <TooltipHint content={item.dir}>
@@ -380,17 +398,20 @@ export function CentralConfigSection() {
                 ))}
               </div>
             )}
-          </>
+          </div>
         )}
-      </section>
+      </SectionPanel>
 
-      <section className="grid gap-3">
-        <h3 className="text-sm font-semibold">日志配置</h3>
+      <SectionPanel
+        icon={ScrollText}
+        title="日志配置"
+        description="级别、输出文件与日志轮转"
+      >
         {editing ? (
-          <>
+          <div className="grid gap-3">
             <div className="grid grid-cols-2 gap-3">
               <div className="grid gap-1.5">
-                <Label>级别</Label>
+                <Label className="text-xs font-normal">级别</Label>
                 <Select
                   value={form.logger.level || "INFO"}
                   onValueChange={(value) => updateLogger({ level: value })}
@@ -408,7 +429,7 @@ export function CentralConfigSection() {
                 </Select>
               </div>
               <div className="grid gap-1.5">
-                <Label>控制台输出</Label>
+                <Label className="text-xs font-normal">控制台输出</Label>
                 <Select
                   value={form.logger.console ? "on" : "off"}
                   onValueChange={(value) => updateLogger({ console: value === "on" })}
@@ -425,7 +446,9 @@ export function CentralConfigSection() {
             </div>
 
             <div className="grid gap-1.5">
-              <Label htmlFor="central-log-filename">日志输出文件</Label>
+              <Label htmlFor="central-log-filename" className="text-xs font-normal">
+                日志输出文件
+              </Label>
               <Input
                 id="central-log-filename"
                 value={form.logger.filename}
@@ -434,11 +457,13 @@ export function CentralConfigSection() {
               />
             </div>
 
-            <div className="grid gap-3 rounded-md border p-3">
-              <span className="text-xs font-medium">日志轮转</span>
+            <div className="bg-muted/20 grid gap-3 rounded-md border p-3">
+              <span className="text-muted-foreground text-[10px]">日志轮转</span>
               <div className="grid grid-cols-3 gap-3">
                 <div className="grid gap-1.5">
-                  <Label htmlFor="central-log-maxsize">日志文件分割大小 MB</Label>
+                  <Label htmlFor="central-log-maxsize" className="text-xs font-normal">
+                    分割大小 MB
+                  </Label>
                   <Input
                     id="central-log-maxsize"
                     type="number"
@@ -450,7 +475,9 @@ export function CentralConfigSection() {
                   />
                 </div>
                 <div className="grid gap-1.5">
-                  <Label htmlFor="central-log-maxage">保留天数</Label>
+                  <Label htmlFor="central-log-maxage" className="text-xs font-normal">
+                    保留天数
+                  </Label>
                   <Input
                     id="central-log-maxage"
                     type="number"
@@ -462,7 +489,9 @@ export function CentralConfigSection() {
                   />
                 </div>
                 <div className="grid gap-1.5">
-                  <Label htmlFor="central-log-maxbackups">文件数上限</Label>
+                  <Label htmlFor="central-log-maxbackups" className="text-xs font-normal">
+                    文件数上限
+                  </Label>
                   <Input
                     id="central-log-maxbackups"
                     type="number"
@@ -476,10 +505,10 @@ export function CentralConfigSection() {
               </div>
 
               <div className="flex flex-wrap gap-x-5 gap-y-2">
-                <label className="flex items-center gap-2 text-sm">
+                <label className="flex items-center gap-2 text-xs">
                   <input
                     type="checkbox"
-                    className="size-4 accent-primary"
+                    className="accent-primary size-3.5"
                     checked={form.logger.localtime}
                     onChange={(event) =>
                       updateLogger({ localtime: event.target.checked })
@@ -487,10 +516,10 @@ export function CentralConfigSection() {
                   />
                   使用本地时间
                 </label>
-                <label className="flex items-center gap-2 text-sm">
+                <label className="flex items-center gap-2 text-xs">
                   <input
                     type="checkbox"
-                    className="size-4 accent-primary"
+                    className="accent-primary size-3.5"
                     checked={form.logger.compress}
                     onChange={(event) =>
                       updateLogger({ compress: event.target.checked })
@@ -500,37 +529,37 @@ export function CentralConfigSection() {
                 </label>
               </div>
             </div>
-          </>
+          </div>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <ReadonlyField label="级别" value={form.logger.level} />
-            <ReadonlyField
+          <FieldGrid>
+            <DetailField label="级别" value={form.logger.level} />
+            <DetailField
               label="控制台输出"
               value={form.logger.console ? "开" : "关"}
             />
-            <ReadonlyField label="日志输出文件" value={form.logger.filename} mono />
-            <ReadonlyField
-              label="日志文件分割大小 MB"
+            <DetailField label="日志输出文件" value={form.logger.filename} mono />
+            <DetailField
+              label="分割大小 MB"
               value={String(form.logger.maxsize)}
               mono
             />
-            <ReadonlyField label="保留天数" value={String(form.logger.maxage)} mono />
-            <ReadonlyField
+            <DetailField label="保留天数" value={String(form.logger.maxage)} mono />
+            <DetailField
               label="文件数上限"
               value={String(form.logger.maxbackups)}
               mono
             />
-            <ReadonlyField
+            <DetailField
               label="使用本地时间"
               value={form.logger.localtime ? "是" : "否"}
             />
-            <ReadonlyField
+            <DetailField
               label="压缩历史日志"
               value={form.logger.compress ? "是" : "否"}
             />
-          </div>
+          </FieldGrid>
         )}
-      </section>
+      </SectionPanel>
 
       <ConfigDiff sections={diffSections} changed={changed} />
     </div>
@@ -573,10 +602,16 @@ function ConfigDiff({
   changed: boolean
 }) {
   return (
-    <div className="grid gap-3 rounded-md border p-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-medium">配置生效验证</span>
-        {changed ? (
+    <SectionPanel
+      icon={changed ? TriangleAlert : Check}
+      title="配置生效验证"
+      description={
+        changed
+          ? "已保存配置与运行中配置不一致，需重启后生效"
+          : "当前保存的配置与运行中配置一致"
+      }
+      actions={
+        changed ? (
           <TooltipHint content="存在未生效的变更，保存并重启管理中心端后才会生效">
             <span className="text-destructive inline-flex">
               <TriangleAlert className="size-3.5" />
@@ -588,23 +623,15 @@ function ConfigDiff({
               <Check className="size-3.5" />
             </span>
           </TooltipHint>
-        )}
-      </div>
-
-      {changed && (
-        <p className="text-muted-foreground text-xs">
-          当前保存的配置与运行中配置不一致，需重启管理中心端后才会生效。
-        </p>
-      )}
-
+        )
+      }
+    >
       <div className="grid gap-3">
         {sections.map((section) => (
-          <div key={section.title} className="grid gap-2">
-            <div className="text-muted-foreground text-[11px] font-medium">
-              {section.title}
-            </div>
+          <div key={section.title} className="grid gap-1.5">
+            <div className="text-muted-foreground text-[10px]">{section.title}</div>
             <div className="overflow-hidden rounded-md border">
-              <div className="bg-muted/40 text-muted-foreground grid grid-cols-[0.7fr_1fr_1fr] border-b px-2 py-1 text-[11px]">
+              <div className="text-muted-foreground grid grid-cols-[0.7fr_1fr_1fr] border-b px-3 py-1.5 text-[10px]">
                 <span>配置项</span>
                 <span>已保存配置</span>
                 <span>生效配置</span>
@@ -614,7 +641,7 @@ function ConfigDiff({
                 return (
                   <div
                     key={row.label}
-                    className="grid grid-cols-[0.7fr_1fr_1fr] border-b px-2 py-1.5 text-xs last:border-b-0"
+                    className="hover:bg-muted/30 grid grid-cols-[0.7fr_1fr_1fr] items-center border-b px-3 py-1.5 text-xs last:border-b-0"
                   >
                     <span className="text-muted-foreground truncate pr-2">
                       {row.label}
@@ -638,26 +665,6 @@ function ConfigDiff({
           </div>
         ))}
       </div>
-    </div>
-  )
-}
-
-function ReadonlyField({
-  label,
-  value,
-  mono = false,
-}: {
-  label: string
-  value?: string
-  mono?: boolean
-}) {
-  const text = value && value.trim() ? value : "—"
-  return (
-    <div className="grid content-start gap-0.5">
-      <div className="text-muted-foreground text-[11px]">{label}</div>
-      <TooltipHint content={text}>
-        <div className={cn("truncate text-xs", mono && "font-mono")}>{text}</div>
-      </TooltipHint>
-    </div>
+    </SectionPanel>
   )
 }

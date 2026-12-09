@@ -3,6 +3,7 @@ package response
 import "go.mongodb.org/mongo-driver/v2/bson"
 
 type OAuthProvider struct {
+	Name                  string `json:"name"` // 显示名字
 	ClientID              string `json:"client_id"`
 	RedirectURI           string `json:"redirect_uri"`
 	AuthorizationEndpoint string `json:"authorization_endpoint"`

@@ -31,6 +31,7 @@ func (oat *OAuthConfig) Get(ctx context.Context) (*model.OAuthConfig, error) {
 func (oat *OAuthConfig) Upsert(ctx context.Context, param request.OAuthConfigUpsert) error {
 	now := time.Now()
 	mod := &model.OAuthConfig{
+		Name:                  param.Name,
 		Enabled:               param.Enabled,
 		ClientID:              param.ClientID,
 		ClientSecret:          param.ClientSecret,

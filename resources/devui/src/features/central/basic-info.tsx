@@ -3,6 +3,7 @@ import { Info, Power, TriangleAlert } from "lucide-react"
 import { toast } from "@/lib/toast"
 
 import { Button } from "@/components/ui/button"
+import { SectionPanel } from "@/components/section-panel"
 import {
   Dialog,
   DialogContent,
@@ -43,15 +44,18 @@ export function CentralBasicInfo() {
   }, [load])
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+    <div className="flex w-full flex-col gap-3">
       <BuildInfoView info={info} loading={loading} />
 
-      <section className="grid gap-3">
-        <h3 className="text-sm font-semibold">运维操作</h3>
+      <SectionPanel
+        icon={Power}
+        title="运维操作"
+        description="重启的是管理中心端程序本体，由服务管理器拉起"
+      >
         <div className="flex flex-wrap items-center gap-2">
           <RestartItselfButton />
         </div>
-      </section>
+      </SectionPanel>
     </div>
   )
 }

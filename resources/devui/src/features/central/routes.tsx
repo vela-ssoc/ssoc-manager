@@ -3,6 +3,7 @@ import { Loader2, RefreshCw, Route as RouteIcon } from "lucide-react"
 import { toast } from "@/lib/toast"
 
 import { Button } from "@/components/ui/button"
+import { SectionPanel } from "@/components/section-panel"
 import { TooltipHint } from "@/components/tooltip-hint"
 import { cn } from "@/lib/utils"
 import { centralApi } from "./api"
@@ -42,58 +43,69 @@ export function CentralRoutes({ kind }: { kind: "brokers" | "exposes" }) {
   }, [load])
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold">
-          {kind === "brokers" ? "中继节点侧接口" : "用户侧接口"}
-        </h3>
-        <TooltipHint content="刷新">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7"
-            aria-label="刷新"
-            disabled={loading}
-            onClick={() => void load()}
-          >
-            <RefreshCw className="size-3.5" />
-          </Button>
-        </TooltipHint>
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-auto">
+    <div className="flex w-full flex-col gap-3">
+      <SectionPanel
+        icon={RouteIcon}
+        title={kind === "brokers" ? "中继节点侧接口" : "用户侧接口"}
+        description={`共 ${routes.length} 个`}
+        actions={
+          <TooltipHint content="刷新">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-muted-foreground size-6"
+              aria-label="刷新"
+              disabled={loading}
+              onClick={() => void load()}
+            >
+              <RefreshCw className="size-3.5" />
+            </Button>
+          </TooltipHint>
+        }
+        bodyClassName="p-0"
+      >
         {loading && routes.length === 0 ? (
-          <div className="text-muted-foreground flex items-center gap-2 text-xs">
+          <div className="text-muted-foreground flex items-center gap-2 px-3 py-6 text-xs">
             <Loader2 className="size-3.5 animate-spin" />
             正在加载接口列表…
           </div>
         ) : routes.length === 0 ? (
           <div className="text-muted-foreground flex flex-col items-center justify-center gap-2 py-10 text-xs">
-            <RouteIcon className="size-8 opacity-40" />
+            <RouteIcon className="size-6 opacity-40" />
             <span>暂无接口</span>
           </div>
         ) : (
-          <div className="overflow-hidden rounded-md border">
-            <div className="bg-muted/40 text-muted-foreground grid grid-cols-[8rem_1fr] border-b px-2 py-1 text-[11px]">
-              <span>方法</span>
-              <span className="px-2">路径</span>
-            </div>
-            {routes.map((route, index) => (
-              <div
-                key={`${route.method}-${route.path}-${index}`}
-                className="grid grid-cols-[8rem_1fr] items-center border-b px-2 py-1.5 text-xs last:border-b-0"
-              >
-                <span className={cn("font-mono font-semibold", methodClass(route.method))}>
-                  {route.method}
-                </span>
-                <TooltipHint content={route.path}>
-                  <span className="block truncate px-2 font-mono">{route.path}</span>
-                </TooltipHint>
-              </div>
-            ))}
+          <div className="max-h-[calc(100vh-14rem)] overflow-auto">
+            <table className="w-full table-fixed text-xs">
+              <thead className="bg-card sticky top-0 z-10">
+                <tr className="text-muted-foreground border-b text-[10px]">
+                  <th className="w-28 px-3 py-1.5 text-left font-medium">方法</th>
+                  <th className="px-3 py-1.5 text-left font-medium">路径</th>
+                </tr>
+              </thead>
+              <tbody>
+                {routes.map((route, index) => (
+                  <tr
+                    key={`${route.method}-${route.path}-${index}`}
+                    className="hover:bg-muted/30 border-b last:border-b-0"
+                  >
+                    <td className="px-3 py-1.5">
+                      <span className={cn("font-mono font-semibold", methodClass(route.method))}>
+                        {route.method}
+                      </span>
+                    </td>
+                    <td className="px-3 py-1.5">
+                      <TooltipHint content={route.path}>
+                        <div className="truncate font-mono">{route.path}</div>
+                      </TooltipHint>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
-      </div>
+      </SectionPanel>
     </div>
   )
 }

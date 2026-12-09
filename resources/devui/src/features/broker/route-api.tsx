@@ -98,14 +98,14 @@ function AgentRoutesTable({ routes }: { routes: BrokerRouteInfo[] }) {
     <div className="overflow-hidden rounded-md border">
       <table className="w-full table-fixed text-xs">
         <thead>
-          <tr className="bg-muted/40 text-muted-foreground border-b">
+          <tr className="text-muted-foreground border-b text-[10px]">
             <th className="w-28 px-3 py-1.5 text-left font-medium">方法</th>
             <th className="px-3 py-1.5 text-left font-medium">路径</th>
           </tr>
         </thead>
         <tbody>
           {routes.map((route, index) => (
-            <tr key={index} className="border-b last:border-b-0">
+            <tr key={index} className="hover:bg-muted/30 border-b last:border-b-0">
               <td className="px-3 py-1.5">
                 <span className={cn("font-mono text-xs font-semibold", methodClass(route.method))}>
                   {route.method}
@@ -296,7 +296,7 @@ function RoutesExplorer({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-stretch gap-0 overflow-hidden rounded-md border">
+      <div className="bg-card flex items-stretch gap-0 overflow-hidden rounded-lg border">
         <div className="flex w-32 shrink-0 items-center border-r">
           <Select value={method} onValueChange={changeMethod}>
             <SelectTrigger className="h-full w-full rounded-none border-0">
@@ -505,7 +505,8 @@ function ResponseEditor({ language, value }: { language: string; value: string }
           inherit: true,
           rules: [],
           colors: {
-            "editor.background": "#000000",
+            "editor.background": "#0f1011",
+            "editorGutter.background": "#0f1011",
           },
         })
       }}
@@ -888,7 +889,8 @@ function RequestBodyEditor({
           inherit: true,
           rules: [],
           colors: {
-            "editor.background": "#000000",
+            "editor.background": "#0f1011",
+            "editorGutter.background": "#0f1011",
           },
         })
       }}

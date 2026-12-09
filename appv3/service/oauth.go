@@ -33,7 +33,11 @@ func (oat *OAuth) Provider(ctx context.Context, origin string) (*response.OAuthP
 		return nil, err
 	}
 	// 匹配最符合的 redirectURI
-	ret := &response.OAuthProvider{ClientID: cfg.ClientID, AuthorizationEndpoint: cfg.AuthorizationEndpoint}
+	ret := &response.OAuthProvider{
+		Name:                  cfg.Name,
+		ClientID:              cfg.ClientID,
+		AuthorizationEndpoint: cfg.AuthorizationEndpoint,
+	}
 	if num := len(cfg.RedirectURIs); origin == "" || num <= 1 {
 		if num == 1 {
 			ret.RedirectURI = cfg.RedirectURIs[0]

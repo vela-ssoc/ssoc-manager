@@ -57,6 +57,9 @@ src/
     app-toaster.tsx      # sonner Toaster（跟随主题，自定义配色）
     dark-embedded-frame.tsx # 旧版页面/大屏 iframe 嵌入（invert / overlay 两种模式）
     data-pagination.tsx  # 共享分页（每页条数、输入页码跳转）
+    page-header.tsx      # 页面标题栏标准件：PageHeader / SegmentedTabs / StatusDot
+    section-panel.tsx    # 详情页区块卡片：SectionPanel / FieldGrid
+    detail-field.tsx     # 详情字段（10px 标签 + 12px 值，超长截断 + 悬浮提示）
     info-tooltip.tsx     # 问号图标 + 富文本提示
     logo.tsx             # 四色 Logo 与 SSOC 彩色文字
     theme-toggle.tsx
@@ -119,7 +122,7 @@ src/
 
 | 路由                        | 页面                           | 说明                                                                              |
 |-----------------------------|--------------------------------|-----------------------------------------------------------------------------------|
-| `/login`                    | `pages/login.tsx`              | 默认扫码登录，可切换账密 + TOTP                                                   |
+| `/login`                    | `pages/login.tsx`              | 默认账密 + TOTP，OAuth 配置可用时滑入扫码选项卡                                   |
 | `/ai-chat`                  | `pages/ai-chat.tsx`            | AI 助手（实验功能）：AG-UI + A2UI，需在个人中心开启；路由守卫 + 懒加载              |
 | `/legacy`                   | `pages/legacy.tsx`             | 旧版 `/` iframe，暗色下整体反色；`?path=` 可指定 iframe 初始地址                   |
 | `/minions`                  | `pages/minions.tsx`            | 左侧 CMDB 部门树 + 右侧探针节点卡片（`department` 过滤）+ 分页 + 逻辑删除；点击卡片在卡片内展开「老 UI / 开发 UI」选择 |
@@ -132,7 +135,7 @@ src/
 | `/reverse-proxies`          | `pages/reverse-proxies.tsx`    | 反向代理表格 CRUD                                                                 |
 | `/configs/oauth`            | `pages/oauth-config.tsx`       | 身份验证（OAuth 登录配置）                                                        |
 | `/configs/ai-chat-model`    | `pages/ai-chat-model.tsx`      | 聊天模型配置：服务地址、API Key、可用模型、系统提示词、SKILL 技能                  |
-| `/configs/cmdb`             | `pages/cmdb-config.tsx`        | CMDB 服务地址与访问凭证                                                           |
+| `/configs/cmdb`             | `pages/cmdb-config.tsx`        | CMDB 配置：默认「数据浏览」选项卡（内嵌 `CMDMBrowsePage embedded`），可切到「配置」 |
 | `/configs/certificate`      | `pages/certificate.tsx`        | TLS 证书列表 + 新建/编辑 + 解析预览                                               |
 | `/configs/cmdb/browse`      | `pages/cmdb-browse.tsx`        | CMDB 数据浏览（左侧部门树 + 右侧资产分页表格）                                    |
 | `/configs/victoria-metrics` | `pages/victoria-metrics.tsx`   | VictoriaMetrics 推送配置                                                          |
@@ -161,10 +164,13 @@ Sidebar 导航项定义在 `components/layout/app-layout.tsx`：旧版界面、�
 - API BASE 固定为 **`/api/v3`**（`src/lib/http.ts` 的 `API_BASE`）；旧版接口 BASE 为 **`/api/v1`**（`LEGACY_API_BASE`）。
 - 认证 token 从 `localStorage` 的 `key = "token"` 读取。
 - `/login` 的账密流程使用旧版 `/api/v1`：`POST /auth/valid` 校验账号密码，未绑定 OTP 时调用 `POST /auth/totp` 并显示二维码，最后用
-  `POST /auth/submit` 完成登录。扫码登录打开页面时先请求 `GET /api/v3/oauth/provider?origin=...`，返回 `client_id` /
-  `redirect_uri` / `authorization_endpoint`；请求期间二维码区域显示同尺寸 loading 占位，iframe 加载时再叠加 loading
-  层。出错、返回 null 或字段为空表示未开启扫码登录：页面自动切到账密模式，点击「咚咚扫码」时 toast 提示「当前暂未开启扫码登录」。扫码成功后调用
-  `POST /api/v3/oauth/dong`（提交 `code` + `redirect_uri`）完成登录；二维码下方提供「咚咚统一登录认证」超链接，地址为
+  `POST /auth/submit` 完成登录。页面默认按「未配置 OAuth」渲染：只显示一条占满宽度的「账密登录」，
+  同时请求 `GET /api/v3/oauth/provider?origin=...`（返回 `name` / `client_id` / `redirect_uri` /
+  `authorization_endpoint`）；请求成功后扫码选项卡滑入，标题取配置的 `name`（为空回退「扫码登录」），并默认选中扫码登录。
+  切换扫码后二维码区域显示同尺寸 loading 占位，iframe 加载时再叠加 loading 层。出错、返回 null 或字段为空表示未开启扫码登录：
+  页面保持账密模式，不显示扫码选项卡。扫码成功后调用
+  `POST /api/v3/oauth/dong`（提交 `code` + `redirect_uri`）完成登录；二维码下方提供授权链接（文字取 `name`，为空回退
+  「咚咚统一登录认证」），地址为
   `authorization_endpoint?client_id=...&redirect_uri=...`，用于无法扫码时走整页 OAuth 登录。登录响应体
   （`POST /auth/submit` 与 `POST /oauth/dong` 一致）为
   `{ id, company, username, nickname, token, avatar_url }`：`id` 是 MongoDB ObjectID 的 24 位十六进制字符串；
@@ -312,7 +318,7 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
 | GET      | `/system/processes`           | 系统进程列表                                                                                                                         | `systemProcessApi.list`                            |
 | GET      | `/system/process/connections` | 进程打开的连接（`pid`）                                                                                                              | `systemProcessApi.connections`                     |
 | GET      | `/system/process/openfiles`   | 进程关联的文件描述符（`pid`）                                                                                                        | `systemProcessApi.openFiles`                       |
-| GET/POST | `/oauth/config`               | OAuth 身份验证配置（`enabled,client_id,client_secret,authorization_endpoint,token_endpoint,userinfo_endpoint,redirect_uris,scopes`） | `oauthConfigApi.get/update`                        |
+| GET/POST | `/oauth/config`               | OAuth 身份验证配置（`name,enabled,client_id,client_secret,authorization_endpoint,token_endpoint,userinfo_endpoint,redirect_uris,scopes`） | `oauthConfigApi.get/update`                        |
 | GET      | `/oauth/provider`             | 登录页 OAuth 提供商信息（`origin`，返回 `client_id` / `redirect_uri` / `authorization_endpoint`）                                    | `oauthProviderApi.get`                             |
 | GET/POST | `/ai-chat-model`              | 聊天模型配置（`{enabled,base_url,api_key,models,prompt}`），单例 upsert                                                              | `aiChatModelApi.get/update`                        |
 | GET      | `/ai-chat-model/models`       | 启用状态下返回允许使用的模型列表 `{ records: string[] }`                                                                             | `aiChatModelApi.models`                            |
@@ -590,8 +596,10 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
     - 地址必须是 `host:port`（不带 `redis://`）；单机只能填 1 个，集群/哨兵可多个；`password` 最长 100，`db` 0~15
       （集群固定 0）。页面不再展示「连接串」预览区块。
     - 前端提交体为 `{enabled, addresses, username, password, cluster_mode, master_name, db}`（`RedisConfigPayload`）。
-    - 配置页结构：头部状态卡 → **连接配置**（默认单行摘要：模式徽标 + 地址 + master + DB + 用户名，右侧「展开 / 收起」；
-      展开后显示只读明细或编辑表单；卡片底部固定一行「创建时间 / 更新时间」）→ 选项卡（运行信息 / 数据浏览 / 命令行，仅启用时）。
+    - 配置页结构：顶部单行工具栏（Redis 图标 + 标题 + 状态 + 说明 → 分段选项卡「配置 / 运行信息 / 数据浏览 / 命令行」
+      → 右侧编辑/保存，仅「配置」选项卡出现）→ 内容区满宽铺开。「配置」页为连接配置卡（单行摘要 + 只读明细 / 编辑表单 +
+      创建/更新时间），运行信息等仅启用后出现。默认视角：未配置或未启用时停在「配置」，已启用时停在「运行信息」；
+      编辑配置时数据选项卡禁用，保存后按启用状态回到「运行信息」或「配置」。
     - 「运行信息」调用 `GET /redis/info?section=...` 实时读取 INFO：上方为关键指标卡（版本 / 运行模式 / 节点角色 /
       端口 / 客户端连接 / 已用内存 / 最大内存 / 运行时长 / 命中率），下方为 Tiny RDM 式左导航 + 右侧「键 / 值」
       两列表格（无表头、无刷新按钮）。
@@ -657,8 +665,11 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
       叶子 Key 前显示**大写类型徽标**（`STRING` / `HASH` / `ZSET` …，列表模式下同样显示），右侧为 Key 详情；进入页面即自动扫描一批（默认 `match=*`、`size=200`），
       底部「加载更多」按游标续扫，`cursor=0` 时显示「已加载全部」。
 - `OAuthConfig`：
-  `enabled / client_id / client_secret / authorization_endpoint / token_endpoint / userinfo_endpoint / redirect_uris / scopes / created_at / updated_at`
+  `name / enabled / client_id / client_secret / authorization_endpoint / token_endpoint / userinfo_endpoint / redirect_uris / scopes / created_at / updated_at`
     - 用于登录页的 OAuth 授权登录；`redirect_uris` 至少 1 个，`scopes` 最多 10 个。
+    - `name` 为登录方式的显示名称（后端校验 2-10 字，页面提示推荐 2-5 字），会显示在 `/login` 的
+      扫码登录选项卡与授权链接上；旧配置可能为空，前端回退为「扫码登录」/「咚咚统一登录认证」。
+      接口 `/oauth/provider` 同步返回 `name`。
     - 点击编辑时，三个端点为空会自动填充咚咚默认端点（login / token / userinfo）；
       回调地址为空时自动填充 `window.location.origin`；首次配置（尚无已保存配置）进入编辑时，启用开关默认打开。
 - `AIChatModel`（聊天模型配置）：
@@ -673,6 +684,13 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
       `{ data: [{ id, ... }] }` 解析。
     - 上游模型面板支持切换排序（名称升序 / 名称降序 / 上游顺序，默认名称升序，使用
       `localeCompare(..., { numeric: true })` 自然排序）；已添加的模型只置灰禁用，不再追加「已添加」文字。
+    - 端点命名规则（官方说明）：无前缀为标准端点（Cloud 图标，最低价、安全等级中）；`Private-` 为私有端点
+      （ShieldCheck，官方原价）、`Private-Low-` 为私有端点（低优先，官方原价 × 0.5）；`Self-` 为自建机房端点
+      （ServerCog，官方原价 × 1.5）、`Self-Low-` 为自建机房端点（低优先，官方原价 × 0.75）。
+      页面 `endpointKind()` 按前缀识别，`EndpointChip` 在模型列表用图标 + 颜色标记非标准端点（悬停显示
+      调度范围 / 定价 / 安全等级），`EndpointLegend` 在「可用模型」里给出完整图例；标准端点不加标记。
+      `modelLookupName()` 查询模型资料时会去掉 `Private-` / `Private-Low-` / `Self-` / `Self-Low-` 前缀。
+    - 页面已改为「模型 / SKILL」两个选项卡；编辑模型时 SKILL 选项卡禁用。
 - `AIChatSkill`（SKILL 技能）：
   `id / enabled / front_matter{name,description} / content / created_by / updated_by / created_at / updated_at`
     - `content` 为带 YAML front matter 的 Markdown，必须以 `---` 开头并包含 `name`、`description`；
@@ -755,34 +773,63 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
       mimetypes 与 imageres 图标都不带暗色版本，虚拟文件树仍使用上面的 SVG 图标。
 - 预览（`content-preview.tsx`）：中心端/中继节点 WebDAV 与虚拟文件共用同一套预览逻辑，
   通过 `source.load` / `source.downloadUrl` / 可选 `source.save` 适配不同数据源；无 `save` 时为只读。
-    - 先判断大小： **任何文件大于 1MB 都不预览**，显示「文件过大，暂不支持预览」。
+    - 先判断大小：大于 1MB 的文件默认不做文本预览，显示「文件过大，暂不支持文本预览」。
+  文本类文件在数据源提供 `loadRange` 时（当前仅 WebDAV 文件管理）改走**分片预览**：
+  以 HTTP `Range` 按 512KB 分段读取，标题下方提示「第 N / M 段」与总大小，用上一段 / 下一段
+  图标按钮翻页（已看过的片段会缓存，返回不重复请求；`TextDecoder` 流式解码避免截断多字节字符）；
+  分片模式下编辑器只读、隐藏保存按钮。服务端不支持 Range（返回 200）时回退整文件读取，
+  若整文件超过 64MB 则提示不支持分片下载。
+- **Hex 视图**：预览栏提供 Hex 按钮，任意文件都能查看十六进制片段（`loadRange` 存在，或文件 ≤1MB 可整体读取时可用）。
+  每页 64 KB，按 `偏移 | 十六进制 | ASCII` 展示，使用 Monaco（自定义 `hexdump` 语言给偏移与 ASCII 着色，
+  关闭行号、自动换行与高亮行）渲染，支持选中复制与编辑器内搜索；顶部提供上一页 / 下一页图标按钮与
+  「跳转偏移」（十进制或 `0x` 开头）；超大文件同样按需取段。文本预览发现疑似二进制（NUL 或大量不可打印字符）时，
+  提示「以 Hex 查看」；非文本类型的占位页也提供同样的入口。Hex 视图只读，下载仍取完整文件。
     - 文本：Monaco 编辑器，跟随主题（`useIsDark()` → `near-black`（暗） / `light`（亮））。
     - `md/markdown`：默认直接渲染，可切换为分屏（左 Monaco + 右实时预览），滚动比例联动。
     - `csv/tsv`：默认表格渲染，可切换源码查看。
+- `jsonl/ndjson`：默认逐行解析为格式化 JSON 块（带行号、超长行可展开），单行非法时以警示色显示并标注；
+  可切换为源码视图；大文件仍走分片加载。
     - 图片：`<img>` 预览； **svg** 需先读文本再用 `image/svg+xml` blob 渲染（后端 MIME 判定不可靠）。
     - 其它（不支持类型）：显示「该类型文件不支持预览」+ 标题栏（含下载按钮）。
 - Markdown 预览必须带 `h-full overflow-auto`（否则不滚动）。
-- WebDAV 文件管理（`features/broker/webdav-explorer.tsx`）：左侧为 Windows 中图标网格
-  （类型图标 + 名称，悬浮显示大小/修改时间，选中高亮）+ 右侧预览；预览直接复用
-  `zip-file/content-preview.tsx`（只读，无保存按钮）。支持前进/后退/上级/刷新、
-  浏览器支持时可用 Document PiP 画中画打开。
+- WebDAV 文件管理（`features/broker/webdav-explorer.tsx`）：仿 Windows 11 资源管理器。
+  顶部为命令栏（后退 / 前进 / 上一级 / 刷新 | 地址栏面包屑 | 当前目录搜索 | 视图切换 / 预览窗格 / 画中画），
+  中间为文件列表，右侧为可开关的预览窗格（预览直接复用 `zip-file/content-preview.tsx`，只读，无保存按钮），
+  两栏之间的分隔条可左右拖拽调整预览宽度（260–640px，宽度记忆在 `devui.dav.preview-width`）。
+  文件区支持「详细信息 / 大图标」两种视图：详细信息按 `名称 / 修改日期 / 类型 / 大小` 表头排序，
+  单击打开（文件夹进入、文件打开预览），右键菜单提供打开 / 预览 / 下载 / 复制路径，
+  空白处右键可刷新或返回上一级；键盘支持 ↑↓ 选择、Enter 打开、Backspace 上一级、F5 刷新，
+  底部状态栏显示项目数、当前选中项与筛选条件。支持浏览器 Document PiP 画中画打开。
 
 ## 9. 主题 / 配色 / 风格
 
 - 主题：支持 dark/light/system，逻辑在 `src/lib/theme.ts` + `providers/theme-provider.tsx`。
     - 判断当前是否暗色：复用 `src/features/zip-file/file-icon.tsx` 的 `useIsDark()`（监听 `html.dark`），
       或在组件内用 `useTheme().isDark`。
-- **默认强调色：东方财富橙**；用户可在 `/settings` 设置页选择 Green/Teal/Blue/Indigo/Purple/Yellow/Orange/Red/Pink。
-    - 主题设置（系统/亮色/暗色）与强调色持久化在 localStorage 的 `theme` / `accent-color`。
-    - `primary`、`ring`、`sidebar-primary` 和 `destructive` 等强调色语义变量由 `src/lib/theme.ts`
-      按当前选择动态应用，避免在业务组件中硬编码主题色。
+- **页面标题栏标准（配置类页面必须使用）**：统一用 `src/components/page-header.tsx` 的 `PageHeader`，
+  结构为「固定 `h-12` + `border-b border-sidebar-border` + `px-4`」：
+  左侧 28px（`size-7`）图标底座（内嵌 14px `size-3.5` 图标，按状态着色）、14px 标题、点状状态 `StatusDot`
+  （悬停显示已启用/已停用/未配置，标题区不显示文字）、信息提示按钮；中间是 `SegmentedTabs`
+  （`bg-muted/60` 内嵌、选中 `bg-card` + 细阴影）；右侧 `actions`（`ml-auto`，仅当前选项卡需要时显示）。
+  内容区第一层与标题栏保持同一 `px-4`，需要限宽用左对齐 `max-w-4xl`，**不要 `mx-auto` 居中**，
+  避免标题栏与内容左右错位；该标准同时保证与左侧栏头部（同为 `h-12`）的分界线对齐。
+- **界面风格固定为 Linear**：`index.css` 的 `:root` / `.dark` 即 Linear 调色板——暗色为近黑分层
+  （画布 `#08090a`、面板 `#0f1011`、浮层 `#141516`、边框 `#23252a`、次级文字 `#8a8f98`），
+  亮色为白/浅灰分层；危险色固定 `#e5484d`（暗）/ `#d1242f`（亮）。正文 `--font-family` 为系统无衬线，
+  代码、ID、终端等 `font-mono` 区域保持等宽。不再提供经典/Linear 切换，`ui-style` 存储已废弃。
+- **强调色可选**：`/settings` 可选择 Green/Teal/Blue/Indigo/Purple/Yellow/Orange/Red/Pink，默认靛蓝；
+  持久化在 localStorage 的 `accent-color`。`primary` / `ring` / `sidebar-primary` 由 `src/lib/theme.ts`
+  按当前强调色动态应用（暗色约 `hsl(h 58% 60%)`、亮色约 `hsl(h 62% 50%)`）；`--accent` 悬停底色始终为中性灰，
+  `--destructive` 不随强调色变化。主题设置（系统/亮色/暗色）持久化在 `theme`。
+    - 填充型主按钮使用 `--primary-button` / `--primary-button-hover`（`index.css` 中由 `--primary` 压暗，暗色压暗约 18%、
+      亮色约 12%），避免大面积高亮底色发白；文字/图标仍用 `--primary`。
 - 字体选项由 `src/lib/fonts.ts` 的 `FONT_OPTIONS` 统一维护，只影响 Monaco Editor/终端；当前含 Space Mono、IBM Plex
   Mono、JetBrains Mono、Maple Mono、Ubuntu Mono、Comic Mono 和系统等宽。Monaco 的 CJK 字体回退顺序为 NSimSun、Microsoft
   YaHei、PingFang SC、系统默认。新增字体资源放在 `public/fonts/`，在 `index.css` 注册 `@font-face`
   ，并在字体注册表中新增选项。网页其它区域不随该设置改变字体。
-- 暗色下选中/悬停高亮用 **中性灰**（`--accent` 灰色），不用橙色（橙色高亮在暗色下突兀）。
-- 暗色背景纯黑 `hsl(0 0% 0%)`。
-- 圆角：`--radius: 0.375rem`，控件统一 `rounded-md`。
+- 暗色下选中/悬停高亮用 **中性灰**（`--accent` 灰色），不用强调色（强调色高亮在暗色下突兀）。
+- 暗色背景为分层近黑（见上），不再使用纯黑 `hsl(0 0% 0%)`。
+- 圆角：`--radius: 0.4375rem`，控件统一 `rounded-md`。
 - 控件高度统一约定：
     - 基础控件（`Input` / `Button` default / `Select` default）默认 **32px（`h-8`）**，用于表单、对话框等处。
     - 列表页顶部工具栏（搜索框、筛选、操作按钮、分页控件）统一用 **28px**：搜索框 `h-7 pl-9`（前置搜索图标用
@@ -814,8 +861,12 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
 - 密码框：右侧内嵌「随机生成」按钮（`a-zA-Z0-9` 10 位）。
 - 归档列表卡片（`pages/zip-archive.tsx`）：hover 显示 下载/编辑/删除 三个操作；点击卡片进入详情页 `/zip-archives/:name`。
 - 详情页顶部：返回 + 名称 + 下载 + 编辑 + 右侧统计（文件数/目录数/总大小）。
-- 多 Tab 页面（中心端、中继节点详情）：顶部 `border-b` 容器 + 下划线选中态
-  （`border-b-2` + `border-primary`），内容区 `min-h-0 flex-1 overflow-y-auto p-4`。
+- 多 Tab 页面（中心端、中继节点详情）：顶部统一用 `PageHeader`（`h-12` + 28px 图标底座 + 标题 +
+  `SegmentedTabs` `dense`，可横向滚动；中继节点详情左端带返回按钮、标题后显示 slug 与在线圆点），
+  内容区 `min-h-0 flex-1 overflow-y-auto px-4 py-3`；文件管理 / 系统进程 / 虚拟终端 / 接口调试等
+  需要整高的选项卡改用 `flex min-h-0 flex-1 flex-col px-4 py-3`。详情页各区块统一用
+  `SectionPanel`（8px 圆角卡片、36px 头部：中性图标 + 12px 标题 + 11px 说明 + 右侧操作），
+  字段用 `FieldGrid` + `DetailField`，表格首行 10px 次要色、行 hover 中性底色。
 - 中继节点详情中「在线才可用」的 Tab 需置灰并在点击时 toast 提示「中继节点离线，无法访问该功能」。
 - 列表/卡片 hover 操作：桌面端默认 `opacity-0`，`group-hover`/`group-focus-within` 显现；移动端可常显。
 - 大表格使用 `table-fixed` + 固定列宽 + `truncate` + `TooltipHint`，避免内容撑破布局。
@@ -843,6 +894,8 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
   JSON 支持格式化切换，Header 名称提供联想。
 - 虚拟终端与 WebDAV 支持 Document Picture-in-Picture（仅 Chromium 系浏览器），通过
   `lib/use-picture-in-picture.ts` 实现；终端在画中画窗口中同样支持复制粘贴。
+  打开 PiP 时会复制主文档样式表，并持续监听主文档 head 中新增的 `<style>` / `<link rel="stylesheet">`
+  （Monaco 等按需注入的样式也会同步），避免画中画窗口出现控件裸样式或多余的隐藏输入框。
 - 虚拟终端快捷键：选中文字后 `Ctrl/Cmd + C` 复制选中内容；`Ctrl/Cmd + V` 粘贴剪贴板内容；
   未选中文字时 `Ctrl + C` 仍发送中断信号；复制成功后自动清除选区，复制失败保留选区。
   实现位于 `components/web-terminal.tsx` 的

@@ -10,7 +10,6 @@ import {
   Search,
 } from "lucide-react"
 
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -48,6 +47,7 @@ interface TreeNode {
   path: string
   children: TreeNode[]
   meta?: RedisKeyMeta
+  bare?: boolean
 }
 
 export function RedisKeysBrowser() {
@@ -133,7 +133,7 @@ export function RedisKeysBrowser() {
               <Input
                 value={match}
                 placeholder="匹配模式，例如 user:*"
-                className="h-7 border-transparent bg-muted/50 pl-8 font-mono text-xs focus-visible:bg-background"
+                className="bg-muted/40 focus-visible:bg-background h-7 border-transparent pl-8 font-mono text-xs"
                 onChange={(event) => setMatch(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter") applyMatch()
@@ -144,7 +144,7 @@ export function RedisKeysBrowser() {
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-7 shrink-0"
+                className="text-muted-foreground size-7 shrink-0"
                 aria-label="重新扫描"
                 disabled={loading}
                 onClick={() => applyMatch()}
@@ -152,28 +152,7 @@ export function RedisKeysBrowser() {
                 <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
               </Button>
             </TooltipHint>
-          </div>
-
-          <div className="flex h-8 shrink-0 items-center gap-2 border-b px-2">
             <ViewSwitcher mode={mode} onChange={setMode} />
-            <span className="text-muted-foreground min-w-0 flex-1 truncate text-right text-[11px]">
-              {loading ? "扫描中…" : `${records.length} 个${finished ? " · 全部" : ""}`}
-            </span>
-            <Select value={String(size)} onValueChange={(value) => setSize(Number(value))}>
-              <SelectTrigger
-                className="text-muted-foreground h-6 w-16 shrink-0 gap-1 border-transparent bg-transparent px-1 text-[11px] tabular-nums [&_svg]:size-3"
-                aria-label="每批数量"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {SIZE_OPTIONS.map((option) => (
-                  <SelectItem key={option} value={String(option)} className="text-xs tabular-nums">
-                    {option}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
           </div>
 
           <div className="min-h-0 flex-1 overflow-auto py-1">
@@ -219,20 +198,42 @@ export function RedisKeysBrowser() {
             )}
           </div>
 
-          {!finished && records.length > 0 && (
-            <div className="shrink-0 border-t p-2">
+          <div className="text-muted-foreground flex h-9 shrink-0 items-center gap-2 border-t px-2 text-[10px]">
+            <span className="min-w-0 flex-1 truncate tabular-nums">
+              {loading ? "扫描中…" : `${records.length} 个${finished ? " · 全部" : ""}`}
+            </span>
+            <Select value={String(size)} onValueChange={(value) => setSize(Number(value))}>
+              <SelectTrigger
+                className="hover:bg-accent/60 h-6 w-14 shrink-0 gap-1 border-transparent bg-transparent px-1 text-[10px] tabular-nums [&_svg]:size-3"
+                aria-label="每批数量"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SIZE_OPTIONS.map((option) => (
+                  <SelectItem key={option} value={String(option)} className="text-xs tabular-nums">
+                    {option}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {!finished && records.length > 0 && (
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
-                className="w-full"
+                className="text-muted-foreground hover:text-foreground h-6 gap-1 px-1.5 text-[10px]"
                 disabled={loading}
                 onClick={loadMore}
               >
-                {loading ? <Loader2 className="animate-spin" /> : <ChevronRight />}
-                加载更多
+                {loading ? (
+                  <Loader2 className="size-3 animate-spin" />
+                ) : (
+                  <ChevronRight className="size-3" />
+                )}
+                更多
               </Button>
-            </div>
-          )}
+            )}
+          </div>
         </aside>
 
         <section className="flex min-w-0 flex-1 flex-col">
@@ -308,10 +309,10 @@ function KeyRow({
       <button
         type="button"
         className={cn(
-          "flex h-8 w-full items-center gap-2 px-3 text-left transition-colors",
+          "flex h-8 w-full items-center gap-2 px-2.5 text-left transition-colors",
           active
             ? "bg-accent text-accent-foreground"
-            : "hover:bg-accent/50"
+            : "hover:bg-accent/40"
         )}
         onClick={onSelect}
       >
@@ -430,13 +431,13 @@ function KeyDetail({ meta, now }: { meta: RedisKeyMeta; now: number }) {
     <div className="flex h-full flex-col">
       <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
         <TooltipHint content={meta.key}>
-          <h3 className="min-w-0 truncate font-mono text-sm font-medium">{meta.key}</h3>
+          <h3 className="min-w-0 truncate font-mono text-[13px] font-medium">{meta.key}</h3>
         </TooltipHint>
         <TooltipHint content="复制 Key">
           <Button
             variant="ghost"
             size="icon"
-            className="size-6 shrink-0"
+            className="text-muted-foreground hover:text-foreground size-6 shrink-0"
             aria-label="复制 Key"
             onClick={copy}
           >
@@ -465,53 +466,40 @@ function KeyDetail({ meta, now }: { meta: RedisKeyMeta; now: number }) {
 
 function StatCard({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="rounded-md border bg-card px-3 py-2">
-      <div className="text-muted-foreground text-[11px]">{label}</div>
-      <div className="mt-1 text-sm">{value}</div>
+    <div className="bg-card rounded-lg border px-3 py-2.5">
+      <div className="text-muted-foreground text-[10px] tracking-wide">{label}</div>
+      <div className="mt-1 truncate text-[15px] leading-5 font-medium tabular-nums">
+        {value}
+      </div>
     </div>
   )
 }
 
 function TypeBadge({ type }: { type: string }) {
-  if (!type) {
-    return (
-      <Badge
-        variant="outline"
-        className="text-muted-foreground inline-flex h-5 w-14 shrink-0 items-center justify-center rounded px-1 py-0 font-mono text-[10px] leading-none font-medium"
-      >
-        UNKNOWN
-      </Badge>
-    )
-  }
   return (
-    <Badge
-      variant="outline"
-      className={cn(
-        "inline-flex h-5 w-14 shrink-0 items-center justify-center rounded px-1 py-0 font-mono text-[10px] leading-none font-semibold tracking-wide",
-        typeTone(type)
-      )}
-    >
-      {type.toUpperCase()}
-    </Badge>
+    <span className="bg-muted/40 text-muted-foreground inline-flex h-[18px] w-14 shrink-0 items-center justify-center gap-1 rounded border font-mono text-[9px] leading-none font-medium tracking-wide">
+      <span className={cn("size-1.5 shrink-0 rounded-full", typeTone(type))} />
+      {type ? type.toUpperCase() : "UNKNOWN"}
+    </span>
   )
 }
 
 function typeTone(type: string): string {
   switch (type) {
     case "string":
-      return "text-blue-600 dark:text-blue-400 border-blue-500/30 bg-blue-500/10"
+      return "bg-blue-500"
     case "hash":
-      return "text-purple-600 dark:text-purple-400 border-purple-500/30 bg-purple-500/10"
+      return "bg-purple-500"
     case "list":
-      return "text-amber-600 dark:text-amber-400 border-amber-500/30 bg-amber-500/10"
+      return "bg-amber-500"
     case "set":
-      return "text-teal-600 dark:text-teal-400 border-teal-500/30 bg-teal-500/10"
+      return "bg-teal-500"
     case "zset":
-      return "text-pink-600 dark:text-pink-400 border-pink-500/30 bg-pink-500/10"
+      return "bg-pink-500"
     case "none":
-      return "text-muted-foreground border-border bg-muted/40"
+      return "bg-muted-foreground/50"
     default:
-      return "text-green-600 dark:text-green-400 border-green-500/30 bg-green-500/10"
+      return type ? "bg-green-500" : "bg-muted-foreground/40"
   }
 }
 
@@ -534,7 +522,10 @@ function buildTree(items: RedisKeyMeta[]): TreeNode[] {
         child = { name: part, path, children: [] }
         node.children.push(child)
       }
-      if (index === parts.length - 1) child.meta = item
+      if (index === parts.length - 1) {
+        child.meta = item
+        child.bare = parts.length === 1
+      }
       node = child
     })
   }
@@ -544,14 +535,22 @@ function buildTree(items: RedisKeyMeta[]): TreeNode[] {
 }
 
 function sortTree(nodes: TreeNode[]) {
-  nodes.sort((a, b) => a.name.localeCompare(b.name))
+  nodes.sort((a, b) => {
+    const group = Number(Boolean(a.bare)) - Number(Boolean(b.bare))
+    if (group !== 0) return group
+    return a.name.localeCompare(b.name)
+  })
   for (const node of nodes) sortTree(node.children)
 }
 
 function compressTree(nodes: TreeNode[]): TreeNode[] {
   return nodes.map((node) => {
     let current = node
-    while (current.children.length === 1 && !current.meta) {
+    while (
+      current.children.length === 1 &&
+      !current.meta &&
+      !current.children[0].meta
+    ) {
       const child = current.children[0]
       current = {
         name: `${current.name}${SEPARATOR}${child.name}`,

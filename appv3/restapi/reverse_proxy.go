@@ -26,8 +26,8 @@ func (rp *ReverseProxy) RegisterHTTP(g shipx.RouteGroup) error {
 	g.ExposeV3.Group.Route("/reverse-proxy").PUT(rp.update)    // 修改
 	g.ExposeV3.Group.Route("/reverse-proxy").DELETE(rp.delete) // 删除
 
-	g.ExposeV3.Group.Route("/reverse/:location").Any(rp.handle)
-	g.ExposeV3.Group.Route("/reverse/:location/*path").Any(rp.handle)
+	g.ExposeV3.Group.Route("/reverse/:location").Data(shipx.NewAnonymous()).Any(rp.handle)
+	g.ExposeV3.Group.Route("/reverse/:location/*path").Data(shipx.NewAnonymous()).Any(rp.handle)
 
 	return nil
 }

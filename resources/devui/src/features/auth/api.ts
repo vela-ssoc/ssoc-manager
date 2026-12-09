@@ -12,6 +12,7 @@ interface TotpResponse {
 }
 
 export interface OAuthProvider {
+  name?: string
   client_id: string
   redirect_uri: string
   authorization_endpoint: string

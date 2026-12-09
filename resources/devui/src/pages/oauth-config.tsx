@@ -6,7 +6,6 @@ import {
   Link2,
   Pencil,
   Plus,
-  Power,
   Route,
   Save,
   ShieldCheck,
@@ -17,8 +16,8 @@ import {
 import { z } from "zod"
 
 import { InfoTooltip } from "@/components/info-tooltip"
+import { PageHeader } from "@/components/page-header"
 import { TooltipHint } from "@/components/tooltip-hint"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -42,6 +41,11 @@ const urlSchema = z
   )
 
 const schema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "显示名称至少 2 个字")
+    .max(10, "显示名称不能超过 10 个字"),
   client_id: z.string().trim().min(1, "Client ID 不能为空").max(100, "不能超过 100 字"),
   client_secret: z
     .string()
@@ -93,6 +97,7 @@ function withRedirectDefault(rows: string[]): string[] {
 
 function emptyForm(): OAuthConfigForm {
   return {
+    name: "",
     enabled: false,
     client_id: "",
     client_secret: "",
@@ -107,6 +112,7 @@ function emptyForm(): OAuthConfigForm {
 function toForm(config: OAuthConfig | null): OAuthConfigForm {
   if (!config) return emptyForm()
   return {
+    name: config.name ?? "",
     enabled: config.enabled ?? false,
     client_id: config.client_id ?? "",
     client_secret: config.client_secret ?? "",
@@ -224,19 +230,19 @@ export function OAuthConfigPage() {
   if (loading && !config) {
     return (
       <div className="h-full overflow-y-auto p-4">
-        <div className="mx-auto flex w-full max-w-4xl animate-pulse flex-col gap-4">
-          <div className="flex items-center gap-3 rounded-md border bg-card px-4 py-3">
-            <div className="bg-muted size-10 shrink-0 rounded-md" />
+        <div className="mx-auto flex w-full max-w-3xl animate-pulse flex-col gap-4">
+          <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-3">
+            <div className="bg-muted size-9 shrink-0 rounded-lg" />
             <div className="grid gap-2">
               <div className="bg-muted h-3.5 w-28 rounded" />
               <div className="bg-muted h-2.5 w-40 rounded" />
             </div>
           </div>
           <div className="flex flex-col gap-4">
-            <div className="h-32 rounded-md border bg-card" />
-            <div className="h-48 rounded-md border bg-card" />
-            <div className="h-28 rounded-md border bg-card" />
-            <div className="h-20 rounded-md border bg-card" />
+            <div className="h-32 rounded-lg border bg-card" />
+            <div className="h-48 rounded-lg border bg-card" />
+            <div className="h-28 rounded-lg border bg-card" />
+            <div className="h-20 rounded-lg border bg-card" />
           </div>
         </div>
       </div>
@@ -249,116 +255,94 @@ export function OAuthConfigPage() {
   const scopes = config?.scopes ?? []
 
   return (
-    <div className="h-full overflow-y-auto p-4">
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
-        <div
-          className={cn(
-            "relative flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-md border bg-card px-4 py-3 transition-colors",
-            status === "enabled" && "border-primary/30"
-          )}
-        >
-          <span
-            className={cn(
-              "absolute inset-y-0 left-0 w-0.5 transition-colors",
-              status === "enabled"
-                ? "bg-primary"
-                : status === "empty"
-                  ? "bg-amber-500/60"
-                  : "bg-border"
-            )}
-          />
-          <div className="flex min-w-0 items-center gap-3">
-            <div
-              className={cn(
-                "flex size-10 shrink-0 items-center justify-center rounded-md transition-colors",
-                status === "enabled"
-                  ? "bg-primary/10 text-primary"
-                  : status === "empty"
-                    ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
-                    : "bg-muted text-muted-foreground"
-              )}
-            >
-              <ShieldCheck className="size-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="truncate text-base font-semibold">身份验证</h1>
-                <StatusPill state={status} />
-              </div>
-              <div className="text-muted-foreground mt-0.5 flex items-center gap-1 text-xs">
-                <span>当前仅支持咚咚统一认证登录</span>
-                <InfoTooltip label="身份验证配置说明">
-                  <p>用于配置登录页使用的咚咚统一认证服务。</p>
-                  <p>回调地址需要与 OAuth 应用中登记的地址保持一致。</p>
-                  <p>Client Secret 仅由服务端用于换取访问令牌。</p>
-                  <p>OAuth 端点需保证管理中心端可以正常访问。</p>
-                </InfoTooltip>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            {editing ? (
-              <>
-                <Button variant="outline" size="sm" disabled={saving} onClick={cancelEdit}>
-                  <X /> 取消
-                </Button>
-                <Button size="sm" disabled={saving} onClick={() => void save()}>
-                  <Save /> {saving ? "保存中…" : "保存"}
-                </Button>
-              </>
-            ) : (
-              <Button variant="outline" size="sm" onClick={startEdit}>
-                <Pencil /> 编辑
+    <div className="flex h-full flex-col">
+      <PageHeader
+        icon={ShieldCheck}
+        title="身份验证"
+        status={status}
+        info={
+          <>
+            <p>用于配置登录页使用的咚咚统一认证服务。</p>
+            <p>显示名称会作为登录页 OAuth 登录方式的名称，推荐填写 2-5 个字。</p>
+            <p>回调地址需要与 OAuth 应用中登记的地址保持一致。</p>
+            <p>Client Secret 仅由服务端用于换取访问令牌。</p>
+            <p>OAuth 端点需保证管理中心端可以正常访问。</p>
+          </>
+        }
+        actions={
+          editing ? (
+            <>
+              <Button variant="outline" size="sm" disabled={saving} onClick={cancelEdit}>
+                <X /> 取消
               </Button>
-            )}
-          </div>
-        </div>
-
-        {!editing && !config ? (
-          <div className="flex flex-col items-center gap-3 rounded-md border border-dashed bg-card px-6 py-14 text-center">
-            <div className="bg-primary/10 text-primary flex size-12 items-center justify-center rounded-full">
-              <ShieldCheck className="size-6" />
-            </div>
-            <div className="grid gap-1">
-              <h2 className="text-sm font-semibold">尚未配置身份验证</h2>
-              <p className="text-muted-foreground text-xs">
-                配置 OAuth 应用后，登录页可使用授权服务登录。
-              </p>
-            </div>
-            <div className="text-muted-foreground flex flex-wrap justify-center gap-1.5 text-[11px]">
-              {["填写应用信息", "配置回调地址", "启用并保存"].map((step, index) => (
-                <span
-                  key={step}
-                  className="bg-muted/40 flex items-center gap-1.5 rounded-full border px-2.5 py-1"
-                >
-                  <span className="bg-background flex size-4 items-center justify-center rounded-full border text-[10px] font-medium">
-                    {index + 1}
-                  </span>
-                  {step}
-                </span>
-              ))}
-            </div>
-            <Button size="sm" onClick={startEdit}>
-              <Pencil /> 立即配置
+              <Button size="sm" disabled={saving} onClick={() => void save()}>
+                <Save /> {saving ? "保存中…" : "保存"}
+              </Button>
+            </>
+          ) : (
+            <Button variant="outline" size="sm" onClick={startEdit}>
+              <Pencil /> 编辑
             </Button>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-4">
+          )
+        }
+      />
+      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        <div className="flex w-full max-w-4xl flex-col gap-4">
+
+          {!editing && !config ? (
+            <div className="bg-card flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-12 text-center">
+              <span className="bg-muted/40 text-muted-foreground grid size-10 place-items-center rounded-lg border">
+                <ShieldCheck className="size-5" />
+              </span>
+              <div className="grid gap-1">
+                <h2 className="text-[13px] font-medium">尚未配置身份验证</h2>
+                <p className="text-muted-foreground text-xs">
+                配置 OAuth 应用后，登录页可使用授权服务登录
+                </p>
+              </div>
+              <Button size="sm" onClick={startEdit}>
+                <Pencil /> 立即配置
+              </Button>
+            </div>
+          ) : (
             <div className="flex min-w-0 flex-col gap-4">
-              <Section icon={KeyRound} title="基础配置">
+              <Section
+                icon={KeyRound}
+                title="基础配置"
+                description="登录页展示的应用信息与凭证"
+              >
                 {editing ? (
-                  <div className="grid gap-4 p-4 sm:grid-cols-2">
-                    <TextField
-                      id="oauth-client-id"
+                  <div className="divide-y">
+                    <FieldRow
+                      label="显示名称"
+                      htmlFor="oauth-name"
+                      hint="显示在登录页的登录方式名称，推荐 2-5 个字"
+                      error={errors.name}
+                    >
+                      <Input
+                        id="oauth-name"
+                        value={form.name}
+                        placeholder="例如：咚咚认证"
+                        onChange={(event) => update({ name: event.target.value })}
+                      />
+                    </FieldRow>
+                    <FieldRow
                       label="Client ID"
-                      value={form.client_id}
-                      placeholder="OAuth 应用客户端 ID"
+                      htmlFor="oauth-client-id"
                       error={errors.client_id}
-                      onChange={(value) => update({ client_id: value })}
-                    />
-                    <div className="grid gap-1.5">
-                      <Label htmlFor="oauth-client-secret">Client Secret</Label>
+                    >
+                      <Input
+                        id="oauth-client-id"
+                        value={form.client_id}
+                        placeholder="OAuth 应用客户端 ID"
+                        onChange={(event) => update({ client_id: event.target.value })}
+                      />
+                    </FieldRow>
+                    <FieldRow
+                      label="Client Secret"
+                      htmlFor="oauth-client-secret"
+                      error={errors.client_secret}
+                    >
                       <div className="relative">
                         <Input
                           id="oauth-client-secret"
@@ -384,34 +368,13 @@ export function OAuthConfigPage() {
                           )}
                         </button>
                       </div>
-                      <FieldError message={errors.client_secret} />
-                    </div>
-
-                    <div
-                      className={cn(
-                        "flex items-center justify-between gap-3 rounded-md border px-3.5 py-3 transition-colors sm:col-span-2",
-                        form.enabled
-                          ? "border-primary/25 bg-primary/5"
-                          : "bg-muted/20"
-                      )}
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span
-                          className={cn(
-                            "flex size-8 shrink-0 items-center justify-center rounded-md transition-colors",
-                            form.enabled
-                              ? "bg-primary/10 text-primary"
-                              : "bg-muted text-muted-foreground"
-                          )}
-                        >
-                          <Power className="size-4" />
-                        </span>
-                        <div className="min-w-0">
-                          <div className="text-sm font-medium">启用 OAuth 登录</div>
-                          <p className="text-muted-foreground mt-0.5 text-xs">
-                            关闭后登录页将隐藏 OAuth 登录入口，依赖 OAuth 登录的用户将无法登录
-                          </p>
-                        </div>
+                    </FieldRow>
+                    <div className="flex items-center justify-between gap-4 px-4 py-3">
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-medium">启用 OAuth 登录</div>
+                        <p className="text-muted-foreground mt-0.5 text-[11px]">
+                          关闭后登录页将隐藏 OAuth 入口，依赖 OAuth 的用户无法登录
+                        </p>
                       </div>
                       <Switch
                         checked={form.enabled}
@@ -421,7 +384,8 @@ export function OAuthConfigPage() {
                     </div>
                   </div>
                 ) : (
-                  <div className="divide-y px-4">
+                  <div className="divide-y">
+                    <ReadonlyRow label="显示名称" value={config?.name} />
                     <ReadonlyRow label="Client ID" value={config?.client_id} mono />
                     <ReadonlyRow
                       label="Client Secret"
@@ -462,36 +426,52 @@ export function OAuthConfigPage() {
                 description="授权服务提供的标准 OAuth 地址"
               >
                 {editing ? (
-                  <div className="grid gap-4 p-4">
-                    <TextField
-                      id="oauth-authorization-endpoint"
+                  <div className="divide-y">
+                    <FieldRow
                       label="授权端点"
-                      value={form.authorization_endpoint}
-                      placeholder="https://auth.example.com/oauth/authorize"
+                      htmlFor="oauth-authorization-endpoint"
                       error={errors.authorization_endpoint}
-                      onChange={(value) =>
-                        update({ authorization_endpoint: value })
-                      }
-                    />
-                    <TextField
-                      id="oauth-token-endpoint"
+                    >
+                      <Input
+                        id="oauth-authorization-endpoint"
+                        value={form.authorization_endpoint}
+                        placeholder="https://auth.example.com/oauth/authorize"
+                        onChange={(event) =>
+                          update({ authorization_endpoint: event.target.value })
+                        }
+                      />
+                    </FieldRow>
+                    <FieldRow
                       label="令牌端点"
-                      value={form.token_endpoint}
-                      placeholder="https://auth.example.com/oauth/token"
+                      htmlFor="oauth-token-endpoint"
                       error={errors.token_endpoint}
-                      onChange={(value) => update({ token_endpoint: value })}
-                    />
-                    <TextField
-                      id="oauth-userinfo-endpoint"
+                    >
+                      <Input
+                        id="oauth-token-endpoint"
+                        value={form.token_endpoint}
+                        placeholder="https://auth.example.com/oauth/token"
+                        onChange={(event) =>
+                          update({ token_endpoint: event.target.value })
+                        }
+                      />
+                    </FieldRow>
+                    <FieldRow
                       label="用户信息端点"
-                      value={form.userinfo_endpoint}
-                      placeholder="https://auth.example.com/oauth/userinfo"
+                      htmlFor="oauth-userinfo-endpoint"
                       error={errors.userinfo_endpoint}
-                      onChange={(value) => update({ userinfo_endpoint: value })}
-                    />
+                    >
+                      <Input
+                        id="oauth-userinfo-endpoint"
+                        value={form.userinfo_endpoint}
+                        placeholder="https://auth.example.com/oauth/userinfo"
+                        onChange={(event) =>
+                          update({ userinfo_endpoint: event.target.value })
+                        }
+                      />
+                    </FieldRow>
                   </div>
                 ) : (
-                  <div className="divide-y px-4">
+                  <div className="divide-y">
                     <ReadonlyRow
                       label="授权端点"
                       value={config?.authorization_endpoint}
@@ -563,24 +543,23 @@ export function OAuthConfigPage() {
                     )}
                     <FieldError message={errors.redirect_uris} />
                   </div>
+                ) : redirects.length === 0 ? (
+                  <p className="text-muted-foreground px-4 py-6 text-xs">暂无回调地址</p>
                 ) : (
-                  <div className="p-4">
-                    {redirects.length === 0 ? (
-                      <p className="text-muted-foreground text-xs">暂无回调地址</p>
-                    ) : (
-                      <div className="divide-y overflow-hidden rounded-md border">
-                        {redirects.map((uri) => (
-                          <div
-                            key={uri}
-                            className="hover:bg-muted/40 px-3 py-2 transition-colors"
-                          >
-                            <TooltipHint content={uri}>
-                              <div className="truncate font-mono text-xs">{uri}</div>
-                            </TooltipHint>
-                          </div>
-                        ))}
+                  <div className="divide-y">
+                    {redirects.map((uri) => (
+                      <div
+                        key={uri}
+                        className="hover:bg-accent/40 flex items-center gap-2 px-4 py-2 transition-colors"
+                      >
+                        <span className="bg-green-500/70 size-1.5 shrink-0 rounded-full" />
+                        <TooltipHint content={uri}>
+                          <span className="min-w-0 flex-1 truncate font-mono text-xs">
+                            {uri}
+                          </span>
+                        </TooltipHint>
                       </div>
-                    )}
+                    ))}
                   </div>
                 )}
               </Section>
@@ -638,28 +617,23 @@ export function OAuthConfigPage() {
                     )}
                     <FieldError message={errors.scopes} />
                   </div>
+                ) : scopes.length === 0 ? (
+                  <p className="text-muted-foreground px-4 py-6 text-xs">暂无授权范围</p>
                 ) : (
-                  <div className="p-4">
-                    {scopes.length === 0 ? (
-                      <p className="text-muted-foreground text-xs">暂无授权范围</p>
-                    ) : (
-                      <div className="flex flex-wrap gap-1.5">
-                        {scopes.map((scope) => (
-                          <Badge
-                            key={scope}
-                            variant="secondary"
-                            className="border-primary/20 bg-primary/10 text-primary font-mono text-[11px]"
-                          >
-                            {scope}
-                          </Badge>
-                        ))}
-                      </div>
-                    )}
+                  <div className="flex flex-wrap gap-1.5 px-4 py-3">
+                    {scopes.map((scope) => (
+                      <span
+                        key={scope}
+                        className="bg-muted/40 text-muted-foreground inline-flex h-5 items-center rounded border px-1.5 font-mono text-[10px]"
+                      >
+                        {scope}
+                      </span>
+                    ))}
                   </div>
                 )}
               </Section>
 
-              <div className="text-muted-foreground flex flex-wrap items-center gap-x-6 gap-y-1 px-1 text-[11px]">
+              <div className="text-muted-foreground flex flex-wrap items-center gap-x-5 gap-y-1 px-1 text-[10px]">
                 <span>
                   创建时间{" "}
                   {config?.created_at ? formatDateTime(config.created_at) : "—"}
@@ -670,8 +644,8 @@ export function OAuthConfigPage() {
                 </span>
               </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </div>
   )
@@ -691,16 +665,14 @@ function Section({
   children: React.ReactNode
 }) {
   return (
-    <section className="overflow-hidden rounded-md border bg-card">
-      <div className="flex items-center justify-between gap-2 border-b bg-muted/30 px-4 py-2.5">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="bg-background text-muted-foreground flex size-6 shrink-0 items-center justify-center rounded border">
-            <Icon className="size-3.5" />
-          </span>
+    <section className="bg-card overflow-hidden rounded-lg border">
+      <div className="flex items-center justify-between gap-3 border-b px-4 py-2.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <Icon className="text-muted-foreground size-3.5 shrink-0" />
           <div className="min-w-0">
-            <h2 className="truncate text-sm font-semibold">{title}</h2>
+            <h2 className="truncate text-[13px] leading-5 font-medium">{title}</h2>
             {description && (
-              <p className="text-muted-foreground truncate text-[11px]">
+              <p className="text-muted-foreground truncate text-[11px] leading-4">
                 {description}
               </p>
             )}
@@ -713,60 +685,36 @@ function Section({
   )
 }
 
-function TextField({
-  id,
+function FieldRow({
   label,
-  value,
-  placeholder,
+  htmlFor,
+  hint,
   error,
-  onChange,
+  children,
 }: {
-  id: string
   label: string
-  value: string
-  placeholder?: string
+  htmlFor: string
+  hint?: string
   error?: string
-  onChange: (value: string) => void
+  children: React.ReactNode
 }) {
   return (
-    <div className="grid gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      <Input
-        id={id}
-        value={value}
-        placeholder={placeholder}
-        onChange={(event) => onChange(event.target.value)}
-      />
-      <FieldError message={error} />
-    </div>
-  )
-}
-
-function StatusPill({ state }: { state: "enabled" | "disabled" | "empty" }) {
-  const label = state === "enabled" ? "已启用" : state === "disabled" ? "已停用" : "未配置"
-  return (
-    <span
-      className={cn(
-        "inline-flex h-5 shrink-0 items-center gap-1.5 rounded-full border px-2 text-[11px] leading-none font-medium",
-        state === "enabled"
-          ? "border-green-500/30 bg-green-500/10 text-green-600 dark:text-green-400"
-          : state === "empty"
-            ? "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400"
-            : "bg-muted/40 text-muted-foreground"
-      )}
-    >
-      <span
-        className={cn(
-          "size-1.5 rounded-full",
-          state === "enabled"
-            ? "bg-green-500 shadow-[0_0_6px_rgba(34,197,94,0.65)]"
-            : state === "disabled"
-              ? "bg-muted-foreground/50"
-              : "bg-amber-500"
+    <div className="grid gap-1.5 px-4 py-3 sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:items-center sm:gap-4">
+      <div className="flex min-w-0 items-center gap-1.5">
+        <Label htmlFor={htmlFor} className="text-xs font-normal">
+          {label}
+        </Label>
+        {hint && (
+          <InfoTooltip label={`${label}说明`}>
+            <p>{hint}</p>
+          </InfoTooltip>
         )}
-      />
-      {label}
-    </span>
+      </div>
+      <div className="grid min-w-0 gap-1.5">
+        {children}
+        <FieldError message={error} />
+      </div>
+    </div>
   )
 }
 
@@ -788,14 +736,14 @@ function ReadonlyRow({
 }) {
   const text = value && value.trim() ? value : "—"
   return (
-    <div className="flex items-center justify-between gap-4 py-2.5">
-      <span className="text-muted-foreground w-24 shrink-0 text-xs">{label}</span>
+    <div className="flex items-center justify-between gap-4 px-4 py-2.5">
+      <span className="text-muted-foreground w-28 shrink-0 text-xs">{label}</span>
       <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
         <TooltipHint content={text}>
           <span
             className={cn(
-              "min-w-0 truncate text-sm",
-              mono && "font-mono",
+              "min-w-0 truncate text-[13px]",
+              mono && "font-mono text-xs",
               text === "—" && "text-muted-foreground"
             )}
           >

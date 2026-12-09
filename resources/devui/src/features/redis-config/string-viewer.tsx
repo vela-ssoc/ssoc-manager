@@ -91,7 +91,10 @@ export function RedisStringViewer({ text }: { text: string }) {
               base: "vs-dark",
               inherit: true,
               rules: [],
-              colors: { "editor.background": "#000000" },
+              colors: {
+                "editor.background": "#0f1011",
+                "editorGutter.background": "#0f1011",
+              },
             })
           }}
           onMount={(_, monaco) => {

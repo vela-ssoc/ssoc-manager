@@ -1,8 +1,26 @@
 import { useCallback, useEffect, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { toast } from "@/lib/toast"
-import { ArrowLeft, Loader2, Save } from "lucide-react"
+import {
+  Activity,
+  CalendarClock,
+  FolderOpen,
+  Gauge,
+  GitBranch,
+  Globe2,
+  History,
+  Info,
+  Loader2,
+  Package,
+  Puzzle,
+  RadioTower,
+  Save,
+  Server,
+  Settings2,
+  Terminal,
+} from "lucide-react"
 
+import { PageHeader, SegmentedTabs } from "@/components/page-header"
 import { TooltipHint } from "@/components/tooltip-hint"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -31,25 +49,45 @@ import type {
 } from "@/features/broker/types"
 import { useServerEvent } from "@/features/server-events/use-server-events"
 
-type Tab = "monitor" | "basic" | "config" | "history" | "substreams" | "crontab" | "software" | "files" | "processes" | "terminal" | "brokerRoutes" | "agentRoutes" | "exposeRoutes"
+type Tab =
+  | "monitor"
+  | "basic"
+  | "config"
+  | "history"
+  | "substreams"
+  | "crontab"
+  | "software"
+  | "files"
+  | "processes"
+  | "terminal"
+  | "brokerRoutes"
+  | "agentRoutes"
+  | "exposeRoutes"
 
-const TABS: { key: Tab; label: string; onlineOnly?: boolean }[] = [
-  { key: "monitor", label: "运行监控" },
-  { key: "basic", label: "基本信息" },
-  { key: "config", label: "配置信息" },
-  { key: "history", label: "连接历史" },
-  { key: "substreams", label: "活跃子流", onlineOnly: true },
-  { key: "crontab", label: "定时任务", onlineOnly: true },
-  { key: "software", label: "软件信息", onlineOnly: true },
-  { key: "files", label: "文件管理", onlineOnly: true },
-  { key: "processes", label: "系统进程", onlineOnly: true },
-  { key: "terminal", label: "虚拟终端", onlineOnly: true },
-  { key: "brokerRoutes", label: "中心端侧接口", onlineOnly: true },
-  { key: "agentRoutes", label: "探针侧接口", onlineOnly: true },
-  { key: "exposeRoutes", label: "用户侧接口", onlineOnly: true },
+const TABS: Array<{ value: Tab; label: string; icon: typeof Gauge; onlineOnly?: boolean }> = [
+  { value: "monitor", label: "运行监控", icon: Gauge },
+  { value: "basic", label: "基本信息", icon: Info },
+  { value: "config", label: "配置信息", icon: Settings2 },
+  { value: "history", label: "连接历史", icon: History },
+  { value: "substreams", label: "活跃子流", icon: GitBranch, onlineOnly: true },
+  { value: "crontab", label: "定时任务", icon: CalendarClock, onlineOnly: true },
+  { value: "software", label: "软件信息", icon: Package, onlineOnly: true },
+  { value: "files", label: "文件管理", icon: FolderOpen, onlineOnly: true },
+  { value: "processes", label: "系统进程", icon: Activity, onlineOnly: true },
+  { value: "terminal", label: "虚拟终端", icon: Terminal, onlineOnly: true },
+  { value: "brokerRoutes", label: "中心端侧接口", icon: Server, onlineOnly: true },
+  { value: "agentRoutes", label: "探针侧接口", icon: Puzzle, onlineOnly: true },
+  { value: "exposeRoutes", label: "用户侧接口", icon: Globe2, onlineOnly: true },
 ]
 
-
+const FILL_TABS: Tab[] = [
+  "files",
+  "processes",
+  "terminal",
+  "brokerRoutes",
+  "agentRoutes",
+  "exposeRoutes",
+]
 
 export function BrokerDetailPage() {
   const { slug = "" } = useParams<{ slug: string }>()
@@ -172,70 +210,59 @@ export function BrokerDetailPage() {
     }
   }
 
-  const title = [slug, broker?.name].filter(Boolean).join(" · ") || "—"
+  const title = broker?.name || slug || "中继节点"
+  const online = Boolean(broker?.status)
+  const fill = FILL_TABS.includes(tab)
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 px-4 py-2">
-        <Button variant="ghost" size="icon" onClick={() => navigate(-1)}>
-          <ArrowLeft />
-        </Button>
-        <TooltipHint content={title}>
-          <h2 className="min-w-0 truncate text-sm font-semibold">{title}</h2>
-        </TooltipHint>
-        {broker && (
-          <TooltipHint content={broker.status ? "在线" : "离线"}>
-            <span
-              role="status"
-              aria-label={broker.status ? "在线" : "离线"}
-              className="inline-flex shrink-0 items-center"
-            >
-              <span
-                className={cn(
-                  "size-2 rounded-full",
-                  broker.status
-                    ? "bg-green-500 shadow-[0_0_6px_rgba(34,197,94,0.65)]"
-                    : "bg-muted-foreground/50"
-                )}
-              />
-            </span>
-          </TooltipHint>
-        )}
-        <span className="min-w-0 flex-1" />
-        {(tab === "basic" || tab === "config") && (
-          <Button size="sm" disabled={saving || loading} onClick={() => void save()}>
-            <Save /> {saving ? "保存中…" : "保存"}
-          </Button>
-        )}
-      </div>
-
-      <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b px-4">
-        {TABS.map((item) => {
-          const disabled = Boolean(item.onlineOnly) && !broker?.status
-          return (
-            <button
-              key={item.key}
-              type="button"
-              className={cn(
-                "border-b-2 px-3 py-2 text-sm whitespace-nowrap transition-colors",
-                tab === item.key
-                  ? "border-primary text-foreground font-medium"
-                  : "text-muted-foreground border-transparent hover:text-foreground",
-                disabled && "cursor-not-allowed opacity-50 hover:text-muted-foreground"
-              )}
-              onClick={() => {
-                if (disabled) {
-                  toast.error("中继节点离线，无法访问该功能")
-                  return
-                }
-                setTab(item.key)
-              }}
-            >
-              {item.label}
-            </button>
+    <div className="flex h-full min-h-0 flex-col overflow-hidden">
+      <PageHeader
+        icon={RadioTower}
+        title={title}
+        onBack={() => navigate(-1)}
+        meta={
+          <>
+            <span className="text-muted-foreground shrink-0 font-mono text-[11px]">{slug}</span>
+            {broker && (
+              <TooltipHint content={online ? "在线" : "离线"}>
+                <span
+                  role="status"
+                  aria-label={online ? "在线" : "离线"}
+                  className="inline-flex shrink-0 cursor-help items-center"
+                >
+                  <span
+                    className={cn(
+                      "size-1.5 rounded-full",
+                      online ? "bg-green-500" : "bg-muted-foreground/50"
+                    )}
+                  />
+                </span>
+              </TooltipHint>
+            )}
+          </>
+        }
+        tabs={
+          <SegmentedTabs
+            dense
+            items={TABS.map((item) => ({
+              value: item.value,
+              label: item.label,
+              icon: item.icon,
+              disabled: Boolean(item.onlineOnly) && broker !== null && !online,
+            }))}
+            value={tab}
+            onChange={setTab}
+            onBlockedClick={() => toast.error("中继节点离线，无法访问该功能")}
+          />
+        }
+        actions={
+          (tab === "basic" || tab === "config") && (
+            <Button size="sm" disabled={saving || loading} onClick={() => void save()}>
+              <Save /> {saving ? "保存中…" : "保存"}
+            </Button>
           )
-        })}
-      </div>
+        }
+      />
 
       {loading ? (
         <div className="flex flex-1 items-center justify-center">
@@ -246,7 +273,13 @@ export function BrokerDetailPage() {
           未找到该中继节点
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        <div
+          className={
+            fill
+              ? "flex min-h-0 flex-1 flex-col px-4 py-3"
+              : "min-h-0 flex-1 overflow-y-auto px-4 py-3"
+          }
+        >
           {tab === "monitor" && (
             <MetricsMonitoring appname="ssoc-broker" instance={slug} />
           )}
@@ -264,7 +297,7 @@ export function BrokerDetailPage() {
           )}
 
           {tab === "config" && (
-            <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+            <div className="flex w-full flex-col gap-3">
               <ConfigEditor
                 config={config}
                 managerConfig={managerConfig}
@@ -286,9 +319,7 @@ export function BrokerDetailPage() {
             />
           )}
 
-          {tab === "processes" && (
-            <SystemProcessSection slug={slug} />
-          )}
+          {tab === "processes" && <SystemProcessSection slug={slug} />}
 
           {tab === "terminal" && (
             <WebTerminal
@@ -309,17 +340,11 @@ export function BrokerDetailPage() {
             />
           )}
 
-          {tab === "substreams" && (
-            <SubstreamsSection slug={slug} />
-          )}
+          {tab === "substreams" && <SubstreamsSection slug={slug} />}
 
-          {tab === "crontab" && (
-            <BrokerCrontab slug={slug} />
-          )}
+          {tab === "crontab" && <BrokerCrontab slug={slug} />}
 
-          {tab === "software" && (
-            <SoftwareSection slug={slug} />
-          )}
+          {tab === "software" && <SoftwareSection slug={slug} />}
 
           {tab === "brokerRoutes" && (
             <RouteApiSection slug={slug} online={broker.status} kind="managers" />

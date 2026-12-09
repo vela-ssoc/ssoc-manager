@@ -9,6 +9,7 @@ import {
 import { Link, useNavigate } from "react-router-dom"
 import {
   ArrowLeft,
+  ArrowUpRight,
   Building2,
   ChevronDown,
   Database,
@@ -64,7 +65,7 @@ import {
   type SSOCBrokerSimple,
 } from "@/features/cmdb/types"
 
-export function CMDMBrowsePage() {
+export function CMDMBrowsePage({ embedded = false }: { embedded?: boolean }) {
   const navigate = useNavigate()
 
   const [departments, setDepartments] = useState<CMDBDepartmentNode[]>([])
@@ -183,23 +184,25 @@ export function CMDMBrowsePage() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-12 items-center gap-2 border-b px-4">
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="返回"
-          onClick={() => navigate("/configs/cmdb")}
-        >
-          <ArrowLeft />
-        </Button>
-        <Database className="text-muted-foreground size-4 shrink-0" />
-        <h2 className="min-w-0 truncate text-sm font-semibold">CMDB 数据浏览</h2>
-        <TooltipHint content={currentDepartment}>
-          <span className="text-muted-foreground max-w-64 truncate text-xs">
-            {currentDepartment}
-          </span>
-        </TooltipHint>
-      </div>
+      {!embedded && (
+        <div className="flex h-12 items-center gap-2 border-b px-4">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="返回"
+            onClick={() => navigate("/configs/cmdb")}
+          >
+            <ArrowLeft />
+          </Button>
+          <Database className="text-muted-foreground size-4 shrink-0" />
+          <h2 className="min-w-0 truncate text-sm font-semibold">CMDB 数据浏览</h2>
+          <TooltipHint content={currentDepartment}>
+            <span className="text-muted-foreground max-w-64 truncate text-xs">
+              {currentDepartment}
+            </span>
+          </TooltipHint>
+        </div>
+      )}
 
       <div className="flex min-h-0 flex-1">
         <aside className="flex w-60 shrink-0 flex-col border-r">
@@ -331,7 +334,7 @@ export function CMDMBrowsePage() {
                     <TableRow
                       key={asset.id || asset.ci_id}
                       tabIndex={0}
-                      className="hover:bg-muted/40 cursor-pointer transition-colors"
+                      className="group hover:bg-muted/40 cursor-pointer transition-colors"
                       onClick={() => setDetail(asset)}
                       onKeyDown={(event) => {
                         if (event.key === "Enter" || event.key === " ") {
@@ -741,13 +744,28 @@ function ssocCell(agent?: SSOCAgentSimple | null) {
   const detail = agent
     ? [agent.version, brokerLabel(agent.broker)].filter(Boolean).join(" · ")
     : ""
+  const href = agent?.idv1 ? `/minions/${agent.idv1}` : undefined
 
   return (
-    <TooltipHint
-      content={agent ? detail || "已安装 SSOC 探针" : "未安装 SSOC 探针"}
-    >
-      {ssocStatusBadge(agent)}
-    </TooltipHint>
+    <span className="inline-flex items-center gap-1.5">
+      <TooltipHint
+        content={agent ? detail || "已安装 SSOC 探针" : "未安装 SSOC 探针"}
+      >
+        {ssocStatusBadge(agent)}
+      </TooltipHint>
+      {href && (
+        <TooltipHint content="在新版界面查看探针">
+          <Link
+            to={href}
+            aria-label="在新版界面查看探针"
+            className="text-muted-foreground hover:text-primary inline-flex size-4 shrink-0 items-center justify-center rounded opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <ArrowUpRight className="size-3.5" />
+          </Link>
+        </TooltipHint>
+      )}
+    </span>
   )
 }
 

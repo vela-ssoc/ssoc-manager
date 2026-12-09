@@ -28,7 +28,7 @@ export interface TreeNode {
 // 文本类扩展名（可在线编辑 / Monaco 预览）
 export const TEXT_EXTENSIONS = new Set([
   "txt", "log", "md", "markdown", "go", "js", "jsx", "ts", "tsx", "mjs",
-  "cjs", "json", "jsonc", "json5", "yaml", "yml", "toml", "ini", "conf",
+  "cjs", "json", "jsonc", "json5", "jsonl", "ndjson", "yaml", "yml", "toml", "ini", "conf",
   "env", "xml", "html", "htm", "css", "scss", "less", "sass", "sql",
   "sh", "bash", "zsh", "fish", "bat", "cmd", "ps1", "py", "rb", "php",
   "java", "c", "h", "cpp", "hpp", "cc", "cs", "rs", "kt", "kts", "swift",

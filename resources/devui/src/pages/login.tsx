@@ -26,7 +26,7 @@ interface ReturnLocation {
 type LoginStep = "credentials" | "totp"
 
 export function LoginPage() {
-  const [mode, setMode] = useState<LoginMode>("qrcode")
+  const [mode, setMode] = useState<LoginMode>("password")
   const [oauthState, setOauthState] = useState<"loading" | "ready" | "unavailable">("loading")
   const [provider, setProvider] = useState<OAuthProvider | null>(null)
   const [step, setStep] = useState<LoginStep>("credentials")
@@ -52,17 +52,18 @@ export function LoginPage() {
         if (!data || !data.client_id || !data.redirect_uri || !data.authorization_endpoint) {
           setProvider(null)
           setOauthState("unavailable")
-          setMode((current) => (current === "qrcode" ? "password" : current))
+          setMode("password")
           return
         }
         setProvider(data)
         setOauthState("ready")
+        setMode("qrcode")
       })
       .catch(() => {
         if (cancelled) return
         setProvider(null)
         setOauthState("unavailable")
-        setMode((current) => (current === "qrcode" ? "password" : current))
+        setMode("password")
       })
     return () => {
       cancelled = true
@@ -162,6 +163,8 @@ export function LoginPage() {
     setMode("qrcode")
   }
 
+  const hasOAuth = oauthState === "ready" && Boolean(provider)
+
   return (
     <main className="flex min-h-svh flex-col bg-background p-4">
       <div className="flex flex-1 items-center justify-center">
@@ -177,27 +180,29 @@ export function LoginPage() {
           </div>
 
           <div className="bg-muted mb-6 flex gap-0.5 rounded-md p-0.5">
+            {hasOAuth && (
+              <button
+                type="button"
+                className={`login-tab-in grow basis-0 rounded px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
+                  mode === "qrcode"
+                    ? "bg-card shadow-sm"
+                    : "text-muted-foreground"
+                }`}
+                onClick={selectQr}
+              >
+                {provider?.name || "扫码登录"}
+              </button>
+            )}
             <button
               type="button"
-              className={`flex-1 rounded px-3 py-1 text-xs font-medium transition-colors ${
-                mode === "qrcode"
-                  ? "bg-card shadow-sm"
-                  : "text-muted-foreground"
-              } ${oauthState === "unavailable" ? "opacity-60" : ""}`}
-              onClick={selectQr}
-            >
-            咚咚扫码
-            </button>
-            <button
-              type="button"
-              className={`flex-1 rounded px-3 py-1 text-xs font-medium transition-colors ${
+              className={`grow basis-0 rounded px-3 py-1 text-xs font-medium transition-colors ${
                 mode === "password"
                   ? "bg-card shadow-sm"
                   : "text-muted-foreground"
               }`}
               onClick={() => setMode("password")}
             >
-            账密登录
+              账密登录
             </button>
           </div>
 

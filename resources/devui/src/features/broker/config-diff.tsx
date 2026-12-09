@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import { Check, Loader2, TriangleAlert } from "lucide-react"
 
 import { cn } from "@/lib/utils"
-import { TooltipHint } from "@/components/tooltip-hint"
+import { SectionPanel } from "@/components/section-panel"
 import { brokerApi } from "./api"
 import type { BrokerConfig, LoggerConfig, ManagerConfig } from "./types"
 
@@ -148,38 +148,22 @@ export function ConfigDiff({
   const differ = hasDiff(sections)
 
   return (
-    <div className="grid gap-3 rounded-md border p-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-medium">配置生效验证</span>
-        {differ ? (
-          <TooltipHint content="存在未生效的变更，保存修改后需重启该中继节点服务才会生效">
-            <span className="text-destructive inline-flex">
-              <TriangleAlert className="size-3.5" />
-            </span>
-          </TooltipHint>
-        ) : (
-          <TooltipHint content="当前配置与生效配置一致">
-            <span className="text-green-600 dark:text-green-400 inline-flex">
-              <Check className="size-3.5" />
-            </span>
-          </TooltipHint>
-        )}
-      </div>
-
-      {differ && (
-        <p className="text-muted-foreground text-xs">
-          已保存配置与节点运行中的配置不一致，保存修改后需重启该中继节点服务才会生效。
-        </p>
-      )}
-
-      <div className="grid gap-3">
+    <SectionPanel
+      icon={differ ? TriangleAlert : Check}
+      title="配置生效验证"
+      description={
+        differ
+          ? "已保存配置与节点运行中的配置不一致，需重启后生效"
+          : "当前配置与生效配置一致"
+      }
+      bodyClassName="p-0"
+    >
+      <div className="grid gap-3 p-3">
         {sections.map((section) => (
-          <div key={section.title} className="grid gap-2">
-            <div className="text-muted-foreground text-[11px] font-medium">
-              {section.title}
-            </div>
+          <div key={section.title} className="grid gap-1.5">
+            <div className="text-muted-foreground text-[10px]">{section.title}</div>
             <div className="overflow-hidden rounded-md border">
-              <div className="bg-muted/40 text-muted-foreground grid grid-cols-[0.7fr_1fr_1fr] border-b px-2 py-1 text-[11px]">
+              <div className="text-muted-foreground grid grid-cols-[0.7fr_1fr_1fr] border-b px-3 py-1.5 text-[10px]">
                 <span>配置项</span>
                 <span>当前配置</span>
                 <span>生效配置</span>
@@ -189,7 +173,7 @@ export function ConfigDiff({
                 return (
                   <div
                     key={row.label}
-                    className="grid grid-cols-[0.7fr_1fr_1fr] border-b px-2 py-1.5 text-xs last:border-b-0"
+                    className="hover:bg-muted/30 grid grid-cols-[0.7fr_1fr_1fr] items-center border-b px-3 py-1.5 text-xs last:border-b-0"
                   >
                     <span className="text-muted-foreground truncate pr-2">
                       {row.label}
@@ -213,6 +197,6 @@ export function ConfigDiff({
           </div>
         ))}
       </div>
-    </div>
+    </SectionPanel>
   )
 }

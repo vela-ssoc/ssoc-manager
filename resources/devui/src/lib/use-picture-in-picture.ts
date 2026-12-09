@@ -25,6 +25,33 @@ function copyStyles(pipDoc: Document) {
   }
 }
 
+function copyStyleNode(pipDoc: Document, node: Node) {
+  if (!(node instanceof HTMLElement)) return
+  if (node.tagName === "STYLE") {
+    const style = pipDoc.createElement("style")
+    style.textContent = node.textContent ?? ""
+    pipDoc.head.appendChild(style)
+  } else if (
+    node.tagName === "LINK" &&
+    (node as HTMLLinkElement).rel === "stylesheet"
+  ) {
+    const link = pipDoc.createElement("link")
+    link.rel = "stylesheet"
+    link.href = (node as HTMLLinkElement).href
+    pipDoc.head.appendChild(link)
+  }
+}
+
+function mirrorStyleNodes(pipDoc: Document): () => void {
+  const observer = new MutationObserver((mutations) => {
+    for (const mutation of mutations) {
+      mutation.addedNodes.forEach((node) => copyStyleNode(pipDoc, node))
+    }
+  })
+  observer.observe(document.head, { childList: true })
+  return () => observer.disconnect()
+}
+
 function prepareDocument(pipWindow: Window, title?: string) {
   const pipDoc = pipWindow.document
   copyStyles(pipDoc)
@@ -39,7 +66,7 @@ function prepareDocument(pipWindow: Window, title?: string) {
   pipDoc.body.style.overflow = "hidden"
   pipDoc.body.style.background = "var(--background)"
 
-  return pipDoc
+  return { pipDoc, stopMirror: mirrorStyleNodes(pipDoc) }
 }
 
 export function usePortalPictureInPicture(options?: {
@@ -72,7 +99,7 @@ export function usePortalPictureInPicture(options?: {
           width: defaultWidth,
           height: defaultHeight,
         })
-        const pipDoc = prepareDocument(pipWindow, title)
+        const { pipDoc, stopMirror } = prepareDocument(pipWindow, title)
 
         const host = pipDoc.createElement("div")
         host.style.width = "100%"
@@ -87,6 +114,7 @@ export function usePortalPictureInPicture(options?: {
         pipWindow.addEventListener("resize", refit)
         pipWindow.addEventListener("pagehide", () => {
           window.clearTimeout(timer)
+          stopMirror()
           setActive(false)
           setContainer(null)
         })
@@ -126,7 +154,7 @@ export function usePictureInPicture(options: {
           width: options.defaultWidth ?? 960,
           height: options.defaultHeight ?? 640,
         })
-        const pipDoc = prepareDocument(pipWindow, title)
+        const { pipDoc, stopMirror } = prepareDocument(pipWindow, title)
 
         const parent = container.parentNode
         const prevWidth = container.style.width
@@ -141,6 +169,7 @@ export function usePictureInPicture(options: {
         pipWindow.addEventListener("resize", refit)
         pipWindow.addEventListener("pagehide", () => {
           window.clearTimeout(timer)
+          stopMirror()
           container.style.width = prevWidth
           container.style.height = prevHeight
           if (parent) parent.appendChild(container)

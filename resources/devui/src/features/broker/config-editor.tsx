@@ -1,5 +1,7 @@
-import { TriangleAlert } from "lucide-react"
+import type { LucideIcon } from "lucide-react"
+import { Database, ScrollText, Server, TriangleAlert } from "lucide-react"
 
+import { SectionPanel } from "@/components/section-panel"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -15,12 +17,14 @@ import type { BrokerConfig, LoggerConfig, ManagerConfig } from "./types"
 import { emptyLoggerConfig, LOGGER_LEVELS } from "./types"
 
 export function ConfigSection({
+  icon,
   title,
   enabled,
   inherit,
   onToggle,
   children,
 }: {
+  icon: LucideIcon
   title: string
   enabled: boolean
   inherit: React.ReactNode
@@ -28,21 +32,24 @@ export function ConfigSection({
   children: React.ReactNode
 }) {
   return (
-    <div className="grid gap-2 rounded-md border p-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-sm">{title}</span>
+    <SectionPanel
+      icon={icon}
+      title={title}
+      description={enabled ? "覆写中心端配置" : "继承中心端配置"}
+      actions={
         <Switch
           checked={enabled}
           label={`覆写${title}`}
           onCheckedChange={onToggle}
         />
-      </div>
+      }
+    >
       {enabled ? (
         children
       ) : (
         <div className="text-muted-foreground text-xs">{inherit}</div>
       )}
-    </div>
+    </SectionPanel>
   )
 }
 
@@ -73,6 +80,7 @@ export function ConfigEditor({
   return (
     <div className="grid gap-3">
       <ConfigSection
+        icon={Server}
         title="服务配置"
         enabled={Boolean(config.server)}
         onToggle={toggleServer}
@@ -88,7 +96,7 @@ export function ConfigEditor({
         }
       >
         <div className="grid gap-1.5">
-          <Label htmlFor="broker-server-addr">监听地址</Label>
+          <Label className="text-xs font-normal" htmlFor="broker-server-addr">监听地址</Label>
           <Input
             id="broker-server-addr"
             value={config.server?.addr ?? ""}
@@ -101,6 +109,7 @@ export function ConfigEditor({
       </ConfigSection>
 
       <ConfigSection
+        icon={Database}
         title="数据库配置"
         enabled={Boolean(config.database)}
         onToggle={toggleDatabase}
@@ -121,7 +130,7 @@ export function ConfigEditor({
         }
       >
         <div className="grid gap-1.5">
-          <Label htmlFor="broker-database-uri">MongoDB 地址</Label>
+          <Label className="text-xs font-normal" htmlFor="broker-database-uri">MongoDB 地址</Label>
           <Input
             id="broker-database-uri"
             value={config.database?.uri ?? ""}
@@ -133,7 +142,7 @@ export function ConfigEditor({
               })
             }
           />
-          <Label htmlFor="broker-database-dsn">关系数据库地址</Label>
+          <Label className="text-xs font-normal" htmlFor="broker-database-dsn">关系数据库地址</Label>
           <Input
             id="broker-database-dsn"
             value={config.database?.dsn ?? ""}
@@ -159,6 +168,7 @@ export function ConfigEditor({
       </ConfigSection>
 
       <ConfigSection
+        icon={ScrollText}
         title="日志配置"
         enabled={Boolean(config.logger)}
         onToggle={toggleLogger}
@@ -180,7 +190,7 @@ export function ConfigEditor({
         <div className="grid gap-3">
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5">
-              <Label>级别</Label>
+              <Label className="text-xs font-normal">级别</Label>
               <Select
                 value={config.logger?.level || "INFO"}
                 onValueChange={(value) => updateLogger({ level: value })}
@@ -198,7 +208,7 @@ export function ConfigEditor({
               </Select>
             </div>
             <div className="grid gap-1.5">
-              <Label>控制台输出</Label>
+              <Label className="text-xs font-normal">控制台输出</Label>
               <Select
                 value={config.logger?.console ? "on" : "off"}
                 onValueChange={(value) => updateLogger({ console: value === "on" })}
@@ -215,7 +225,7 @@ export function ConfigEditor({
           </div>
 
           <div className="grid gap-1.5">
-            <Label htmlFor="broker-log-filename">日志输出文件</Label>
+            <Label className="text-xs font-normal" htmlFor="broker-log-filename">日志输出文件</Label>
             <Input
               id="broker-log-filename"
               value={config.logger?.filename ?? ""}
@@ -228,11 +238,11 @@ export function ConfigEditor({
             />
           </div>
 
-          <div className="grid gap-3 rounded-md border p-3">
-            <span className="text-xs font-medium">日志轮转</span>
+          <div className="bg-muted/20 grid gap-3 rounded-md border p-3">
+            <span className="text-muted-foreground text-[10px]">日志轮转</span>
             <div className="grid grid-cols-3 gap-3">
               <div className="grid gap-1.5">
-                <Label htmlFor="broker-log-maxsize">日志文件分割大小 MB</Label>
+                <Label className="text-xs font-normal" htmlFor="broker-log-maxsize">日志文件分割大小 MB</Label>
                 <Input
                   id="broker-log-maxsize"
                   type="number"
@@ -244,7 +254,7 @@ export function ConfigEditor({
                 />
               </div>
               <div className="grid gap-1.5">
-                <Label htmlFor="broker-log-maxage">保留天数</Label>
+                <Label className="text-xs font-normal" htmlFor="broker-log-maxage">保留天数</Label>
                 <Input
                   id="broker-log-maxage"
                   type="number"
@@ -256,7 +266,7 @@ export function ConfigEditor({
                 />
               </div>
               <div className="grid gap-1.5">
-                <Label htmlFor="broker-log-maxbackups">文件数上限</Label>
+                <Label className="text-xs font-normal" htmlFor="broker-log-maxbackups">文件数上限</Label>
                 <Input
                   id="broker-log-maxbackups"
                   type="number"
@@ -270,10 +280,10 @@ export function ConfigEditor({
             </div>
 
             <div className="flex flex-wrap gap-x-5 gap-y-2">
-              <label className="flex items-center gap-2 text-sm">
+              <label className="flex items-center gap-2 text-xs">
                 <input
                   type="checkbox"
-                  className="size-4 accent-primary"
+                  className="accent-primary size-3.5"
                   checked={config.logger?.localtime ?? false}
                   onChange={(event) =>
                     updateLogger({ localtime: event.target.checked })
@@ -281,10 +291,10 @@ export function ConfigEditor({
                 />
                 使用本地时间
               </label>
-              <label className="flex items-center gap-2 text-sm">
+              <label className="flex items-center gap-2 text-xs">
                 <input
                   type="checkbox"
-                  className="size-4 accent-primary"
+                  className="accent-primary size-3.5"
                   checked={config.logger?.compress ?? false}
                   onChange={(event) =>
                     updateLogger({ compress: event.target.checked })

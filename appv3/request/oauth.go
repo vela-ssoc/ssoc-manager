@@ -1,6 +1,7 @@
 package request
 
 type OAuthConfigUpsert struct {
+	Name                  string   `json:"name"                   validate:"required,gte=2,lte=10"` // 显示名称，在登录页显示名称
 	Enabled               bool     `json:"enabled"`
 	ClientID              string   `json:"client_id"              validate:"required,lte=100"`
 	ClientSecret          string   `json:"client_secret"          validate:"required,lte=100"`

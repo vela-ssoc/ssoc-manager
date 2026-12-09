@@ -18,7 +18,7 @@ export const ACCENT_OPTIONS: Array<{
   { value: "green", label: "绿色", swatch: "#238636" },
   { value: "teal", label: "青色", swatch: "#0f8b8d" },
   { value: "blue", label: "蓝色", swatch: "#3478d4" },
-  { value: "indigo", label: "靛蓝色", swatch: "#5856d6" },
+  { value: "indigo", label: "靛蓝色", swatch: "#5e6ad2" },
   { value: "purple", label: "紫色", swatch: "#8b5cf6" },
   { value: "yellow", label: "黄色", swatch: "#b77908" },
   { value: "orange", label: "橙色", swatch: "#ee7b18" },
@@ -29,7 +29,9 @@ export const ACCENT_OPTIONS: Array<{
 const STORAGE_THEME_KEY = "theme"
 const STORAGE_ACCENT_KEY = "accent-color"
 const MEDIA_QUERY = "(prefers-color-scheme: dark)"
-const DEFAULT_ACCENT: AccentColor = "orange"
+const DEFAULT_ACCENT: AccentColor = "indigo"
+const DESTRUCTIVE_DARK = "#e5484d"
+const DESTRUCTIVE_LIGHT = "#d1242f"
 
 const ACCENT_HUES: Record<AccentColor, number> = {
   green: 142,
@@ -77,37 +79,29 @@ export function applyTheme(theme: Theme, accent = getStoredAccent()) {
   root.style.colorScheme = dark ? "dark" : "light"
 
   const primary = dark
-    ? accent === "yellow"
-      ? `hsl(${hue} 76% 55%)`
-      : `hsl(${hue} 68% 48%)`
-    : accent === "yellow"
-      ? `hsl(${hue} 90% 42%)`
-      : `hsl(${hue} 78% 48%)`
-  const primaryForeground = accent === "yellow" ? "hsl(24 55% 10%)" : "hsl(0 0% 100%)"
-  root.style.setProperty(
-    "--toast-bg",
-    dark ? `hsl(${hue} 22% 12%)` : `hsl(${hue} 70% 98%)`
-  )
+    ? `hsl(${hue} 58% 60%)`
+    : `hsl(${hue} 62% 50%)`
+  const primaryForeground = "hsl(0 0% 100%)"
+
+  root.style.setProperty("--toast-bg", dark ? "#141516" : "#f7f7f8")
   root.style.setProperty("--primary", primary)
   root.style.setProperty("--primary-foreground", primaryForeground)
-  root.style.setProperty("--destructive", primary)
-  root.style.setProperty("--destructive-foreground", primaryForeground)
+  root.style.setProperty(
+    "--destructive",
+    dark ? DESTRUCTIVE_DARK : DESTRUCTIVE_LIGHT
+  )
+  root.style.setProperty("--destructive-foreground", "#ffffff")
   root.style.setProperty("--ring", primary)
   root.style.setProperty("--sidebar-primary", primary)
   root.style.setProperty("--sidebar-primary-foreground", primaryForeground)
   root.style.setProperty("--sidebar-ring", primary)
 
-  if (dark) {
-    root.style.setProperty("--accent", "hsl(0 0% 15%)")
-    root.style.setProperty("--accent-foreground", "hsl(0 0% 98%)")
-    root.style.setProperty("--sidebar-accent", "hsl(0 0% 15%)")
-    root.style.setProperty("--sidebar-accent-foreground", "hsl(0 0% 98%)")
-  } else {
-    root.style.setProperty("--accent", `hsl(${hue} 95% 96%)`)
-    root.style.setProperty("--accent-foreground", "hsl(240 5.9% 10%)")
-    root.style.setProperty("--sidebar-accent", `hsl(${hue} 95% 96%)`)
-    root.style.setProperty("--sidebar-accent-foreground", "hsl(240 5.9% 10%)")
-  }
+  const accentBg = dark ? "#1c1d21" : "#ececef"
+  const accentFg = dark ? "#f7f8f8" : "#0f1011"
+  root.style.setProperty("--accent", accentBg)
+  root.style.setProperty("--accent-foreground", accentFg)
+  root.style.setProperty("--sidebar-accent", accentBg)
+  root.style.setProperty("--sidebar-accent-foreground", accentFg)
 }
 
 export function setTheme(theme: Theme) {

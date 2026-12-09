@@ -383,39 +383,41 @@ export function MetricsMonitoring({
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <Select
-          value={String(refreshSeconds)}
-          onValueChange={(value) => setRefreshSeconds(Number(value))}
-        >
-          <SelectTrigger size="sm" className="w-24">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {REFRESH_OPTIONS.map((option) => (
-              <SelectItem key={option.seconds} value={String(option.seconds)}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <TimeRangePicker range={range} label={rangeLabel} onChange={setRange} />
-      </div>
-
-      {error && (
-        <div className="border-destructive/30 bg-destructive/5 text-destructive rounded-md border p-2.5 text-xs">
-          无法获取监控指标，请确认 VictoriaMetrics 采集正常
-        </div>
-      )}
-
+    <div className="flex flex-col gap-5">
       <GroupHeader
         icon={Cable}
         title="虚拟通道"
         description="中继节点与中心端之间的通道流量与子流"
+        actions={
+          <>
+            <Select
+              value={String(refreshSeconds)}
+              onValueChange={(value) => setRefreshSeconds(Number(value))}
+            >
+              <SelectTrigger size="sm" className="w-24">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {REFRESH_OPTIONS.map((option) => (
+                  <SelectItem key={option.seconds} value={String(option.seconds)}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <TimeRangePicker range={range} label={rangeLabel} onChange={setRange} />
+          </>
+        }
       />
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+
+      {error && (
+        <div className="border-destructive/30 bg-destructive/5 text-destructive rounded-lg border p-2.5 text-xs">
+          无法获取监控指标，请确认 VictoriaMetrics 采集正常
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
         <MonitorChart icon={ArrowLeftRight} title="虚拟通道流量" unit="rate" series={tunnelTraffic} window={monitorWindow} onZoom={zoomTo} />
         <MonitorChart icon={GitBranch} title="虚拟子流" unit="number" series={tunnelStreams} window={monitorWindow} onZoom={zoomTo} />
       </div>
@@ -425,7 +427,7 @@ export function MetricsMonitoring({
         title="系统资源"
         description="宿主机 CPU、内存、网络与磁盘的使用情况"
       />
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
         <MonitorChart icon={Cpu} title="CPU 使用率" unit="percent" series={cpu} window={monitorWindow} onZoom={zoomTo} />
         <MonitorChart icon={MemoryStick} title="内存占用" unit="bytes" series={mem} window={monitorWindow} onZoom={zoomTo} />
         <MonitorChart icon={Network} title="网络收发" unit="rate" series={net} window={monitorWindow} onZoom={zoomTo} />
@@ -437,7 +439,7 @@ export function MetricsMonitoring({
         title="程序自身"
         description="当前进程的 Go 运行时与资源使用情况"
       />
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
         <MonitorChart icon={Waypoints} title="协程数" unit="number" series={goroutines} window={monitorWindow} onZoom={zoomTo} />
         <MonitorChart icon={Boxes} title="堆内存" unit="bytes" series={heapInuse} window={monitorWindow} onZoom={zoomTo} />
         <MonitorChart icon={Waypoints} title="线程数" unit="number" series={threads} window={monitorWindow} onZoom={zoomTo} />
@@ -796,19 +798,24 @@ function GroupHeader({
   icon: Icon,
   title,
   description,
+  actions,
 }: {
   icon: typeof Cpu
   title: string
   description: string
+  actions?: React.ReactNode
 }) {
   return (
-    <div className="flex items-center gap-2">
-      <div className="bg-primary/10 text-primary flex size-6 shrink-0 items-center justify-center rounded-md">
+    <div className="flex min-w-0 items-center gap-2">
+      <div className="bg-muted/40 text-muted-foreground flex size-6 shrink-0 items-center justify-center rounded-md border">
         <Icon className="size-3" />
       </div>
-      <h3 className="shrink-0 text-sm font-semibold">{title}</h3>
-      <span className="text-muted-foreground/50 shrink-0 text-[10px]">·</span>
-      <p className="text-muted-foreground min-w-0 truncate text-xs">{description}</p>
+      <h3 className="shrink-0 text-[12px] font-medium">{title}</h3>
+      <span className="text-muted-foreground/40 shrink-0 text-[10px]">·</span>
+      <p className="text-muted-foreground min-w-0 truncate text-[11px]">{description}</p>
+      {actions && (
+        <div className="ml-auto flex shrink-0 items-center gap-2">{actions}</div>
+      )}
     </div>
   )
 }
@@ -849,6 +856,12 @@ export function MonitorChart({
     if (unit === "rate") return `${formatBytes(value)}/s`
     return formatBytes(value)
   }
+
+  const latestValue = (() => {
+    if (!mini || visible.length !== 1) return undefined
+    const samples = visible[0]?.samples ?? []
+    return samples.length ? samples[samples.length - 1].value : undefined
+  })()
 
   const ticks = niceTicks(min, max)
   const tickLabel = (value: number): string => {
@@ -900,34 +913,44 @@ export function MonitorChart({
   return (
     <section
       className={cn(
-        "grid content-start rounded-md border bg-card",
-        mini ? "gap-1 p-1.5" : compact ? "gap-1 p-2" : "gap-2 p-3"
+        "grid content-start border bg-card",
+        mini
+          ? "hover:border-foreground/10 gap-1.5 rounded-lg p-2 transition-colors"
+          : compact
+            ? "gap-1 rounded-lg p-2"
+            : "gap-2 rounded-lg p-3"
       )}
     >
       <div className="flex min-w-0 items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
-          <Icon
-            className={cn(
-              "text-muted-foreground shrink-0",
-              mini ? "size-3" : compact ? "size-3" : "size-3.5"
-            )}
-          />
+          {mini ? (
+            <span className="bg-muted/40 text-muted-foreground grid size-5 shrink-0 place-items-center rounded border">
+              <Icon className="size-3" />
+            </span>
+          ) : (
+            <Icon
+              className={cn(
+                "text-muted-foreground shrink-0",
+                compact ? "size-3" : "size-3.5"
+              )}
+            />
+          )}
           <h3
             className={cn(
-              "truncate font-semibold",
-              mini ? "text-[11px]" : compact ? "text-xs" : "text-sm"
+              "truncate font-medium",
+              mini ? "text-[11px]" : compact ? "text-xs" : "text-[12px]"
             )}
           >
             {title}
           </h3>
-          {mini && (
-            <span className="text-muted-foreground/60 shrink-0 text-[9px]">
-              6h
-            </span>
-          )}
         </div>
         {mini && showLegend && (
           <div className="flex shrink-0 items-center gap-2">{legendItems}</div>
+        )}
+        {mini && !showLegend && (
+          <span className="text-foreground shrink-0 text-[11px] font-semibold tabular-nums">
+            {latestValue !== undefined ? formatValue(latestValue) : "6h"}
+          </span>
         )}
       </div>
 

@@ -71,6 +71,27 @@ const LIGHT_THEME: ITheme = {
 const RULE =
   "\x1b[90m────────────────────────────────────────────────────────────\x1b[0m"
 
+function cssColor(name: string, fallback: string) {
+  const value = getComputedStyle(document.documentElement)
+    .getPropertyValue(name)
+    .trim()
+  return value || fallback
+}
+
+function xtermTheme(dark: boolean): ITheme {
+  const foreground = cssColor(
+    "--card-foreground",
+    dark ? "#f7f8f8" : "#0f1011"
+  )
+  return {
+    ...(dark ? DARK_THEME : LIGHT_THEME),
+    background: cssColor("--card", dark ? "#0f1011" : "#ffffff"),
+    foreground,
+    cursor: foreground,
+    selectionBackground: dark ? "#2a2d35" : "#d4d6dd",
+  }
+}
+
 function bannerOf(target: string): string {
   return [
     RULE,
@@ -142,7 +163,7 @@ export function RedisCliPanel({
   useEffect(() => {
     const term = termRef.current
     if (!term) return
-    term.options.theme = dark ? DARK_THEME : LIGHT_THEME
+    term.options.theme = xtermTheme(dark)
     term.refresh(0, Math.max(0, term.rows - 1))
   }, [dark])
 
@@ -173,11 +194,13 @@ export function RedisCliPanel({
       fontSize: 12,
       lineHeight: 1.35,
       scrollback: 2000,
+      cursorStyle: "bar",
+      cursorInactiveStyle: "outline",
       fontFamily:
         'SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace',
-      theme: document.documentElement.classList.contains("dark")
-        ? DARK_THEME
-        : LIGHT_THEME,
+      theme: xtermTheme(
+        document.documentElement.classList.contains("dark")
+      ),
     })
     termRef.current = term
 
@@ -387,7 +410,7 @@ export function RedisCliPanel({
 
     const applyTheme = () => {
       const isDark = document.documentElement.classList.contains("dark")
-      term.options.theme = isDark ? DARK_THEME : LIGHT_THEME
+      term.options.theme = xtermTheme(isDark)
       term.refresh(0, Math.max(0, term.rows - 1))
     }
     applyTheme()
@@ -476,7 +499,7 @@ export function RedisCliPanel({
   }, [endpoint, db, cluster, master])
 
   return (
-    <div className="relative h-full px-3 py-2">
+    <div className="relative flex h-full flex-col overflow-hidden">
       {pip.supported && !pip.active && (
         <TooltipHint content="画中画打开">
           <button
@@ -489,7 +512,10 @@ export function RedisCliPanel({
           </button>
         </TooltipHint>
       )}
-      <div ref={containerRef} className="h-full w-full" />
+      <div
+        ref={containerRef}
+        className="min-h-0 flex-1 px-3 py-2.5 [&_.xterm]:h-full"
+      />
     </div>
   )
 }

@@ -1,7 +1,19 @@
 import { useCallback, useEffect, useState } from "react"
-import { Info, Plus, Power, RefreshCw, Trash2, TriangleAlert } from "lucide-react"
+import {
+  Info,
+  Link2,
+  Plus,
+  Plug,
+  Power,
+  RefreshCw,
+  Trash2,
+  TriangleAlert,
+  Wrench,
+} from "lucide-react"
 import { toast } from "@/lib/toast"
 
+import { DetailField } from "@/components/detail-field"
+import { FieldGrid, SectionPanel } from "@/components/section-panel"
 import { TooltipHint } from "@/components/tooltip-hint"
 import { InfoTooltip } from "@/components/info-tooltip"
 import { Button } from "@/components/ui/button"
@@ -38,23 +50,47 @@ export function BasicTab({
   onUpdateExpose: (index: number, patch: Partial<ExposeAddress>) => void
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      <section className="grid gap-3">
-        <h3 className="text-sm font-semibold">当前连接</h3>
+    <div className="flex w-full flex-col gap-3">
+      <SectionPanel
+        icon={Plug}
+        title="当前连接"
+        description={broker.status ? "中继节点与中心端的隧道状态" : "当前无连接"}
+        actions={
+          <>
+            <span className="text-muted-foreground text-[10px]">
+              最近心跳 {broker.heartbeat_at ? formatDateTime(broker.heartbeat_at) : "—"}
+            </span>
+            <TooltipHint content={broker.status ? "在线" : "离线"}>
+              <span
+                role="status"
+                aria-label={broker.status ? "在线" : "离线"}
+                className="inline-flex shrink-0 cursor-help items-center"
+              >
+                <span
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    broker.status ? "bg-green-500" : "bg-muted-foreground/50"
+                  )}
+                />
+              </span>
+            </TooltipHint>
+          </>
+        }
+      >
         {broker.status ? (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <ConnectField label="主机" value={broker.execute_stat?.hostname} />
-            <ConnectField
+          <FieldGrid>
+            <DetailField label="主机" value={broker.execute_stat?.hostname} />
+            <DetailField
               label="平台"
               value={[broker.execute_stat?.goos, broker.execute_stat?.goarch]
                 .filter(Boolean)
                 .join("/")}
             />
-            <ConnectField label="版本" value={broker.execute_stat?.version} />
-            <ConnectField label="网络" value={broker.tunnel_stat?.inet} />
-            <ConnectField label="模块" value={broker.tunnel_stat?.module} />
-            <ConnectField label="库" value={broker.tunnel_stat?.library} />
-            <ConnectField
+            <DetailField label="版本" value={broker.execute_stat?.version} />
+            <DetailField label="网络" value={broker.tunnel_stat?.inet} />
+            <DetailField label="模块" value={broker.tunnel_stat?.module} />
+            <DetailField label="库" value={broker.tunnel_stat?.library} />
+            <DetailField
               label="连接时间"
               value={
                 broker.tunnel_stat?.connected_at
@@ -62,67 +98,68 @@ export function BasicTab({
                   : undefined
               }
             />
-            <ConnectField label="本地地址" value={broker.tunnel_stat?.local_addr} mono />
-            <ConnectField label="远端地址" value={broker.tunnel_stat?.remote_addr} mono />
-            <ConnectField
+            <DetailField label="本地地址" value={broker.tunnel_stat?.local_addr} mono />
+            <DetailField label="远端地址" value={broker.tunnel_stat?.remote_addr} mono />
+            <DetailField
               label="进程 PID"
               value={broker.execute_stat?.pid ? String(broker.execute_stat.pid) : undefined}
             />
-            <ConnectField
+            <DetailField
               label="累计子流数"
               value={broker.tunnel_stat?.cumulative ? String(broker.tunnel_stat.cumulative) : undefined}
             />
-            <ConnectField
+            <DetailField
               label="接收"
               value={formatBytes(broker.tunnel_stat?.receive_bytes ?? 0)}
               mono
             />
-            <ConnectField
+            <DetailField
               label="发送"
               value={formatBytes(broker.tunnel_stat?.transmit_bytes ?? 0)}
               mono
             />
-            <ConnectField label="工作目录" value={broker.execute_stat?.workdir} mono />
-            <ConnectField label="可执行文件" value={broker.execute_stat?.executable} mono />
-            <ConnectField
+            <DetailField label="工作目录" value={broker.execute_stat?.workdir} mono />
+            <DetailField label="可执行文件" value={broker.execute_stat?.executable} mono />
+            <DetailField
               label="启动参数"
               value={broker.execute_stat?.args?.length ? broker.execute_stat.args.join(" ") : undefined}
               mono
             />
-          </div>
+          </FieldGrid>
         ) : (
-          <div className="text-muted-foreground text-xs">当前无连接</div>
+          <p className="text-muted-foreground text-xs">当前无连接</p>
         )}
-        <div className="flex items-center justify-between">
-          <StatusDot online={broker.status} />
-          <span className="text-muted-foreground text-xs">
-            最近心跳 {broker.heartbeat_at ? formatDateTime(broker.heartbeat_at) : "—"}
-          </span>
-        </div>
-      </section>
+      </SectionPanel>
 
-      <section className="grid gap-3">
-        <h3 className="text-sm font-semibold">基础信息</h3>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-1.5">
-            <Label>唯一标识</Label>
-            <Input value={slug} disabled />
+      <SectionPanel
+        icon={Info}
+        title="基础信息"
+        description="名称保存后立即生效"
+      >
+        <div className="grid gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label className="text-xs font-normal">唯一标识</Label>
+              <Input value={slug} disabled className="font-mono" />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="detail-name" className="text-xs font-normal">
+                名称
+              </Label>
+              <Input
+                id="detail-name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </div>
           </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="detail-name">名称</Label>
-            <Input
-              id="detail-name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-            />
+          <div className="text-muted-foreground flex flex-wrap gap-x-6 gap-y-1 text-[11px]">
+            <span>创建时间 {broker.created_at ? formatDateTime(broker.created_at) : "—"}</span>
+            <span>更新时间 {broker.updated_at ? formatDateTime(broker.updated_at) : "—"}</span>
+            <span>断开时间 {broker.disconnect_at ? formatDateTime(broker.disconnect_at) : "—"}</span>
           </div>
         </div>
-        <div className="text-muted-foreground flex flex-wrap gap-x-6 gap-y-1 text-xs">
-          <span>创建时间 {broker.created_at ? formatDateTime(broker.created_at) : "—"}</span>
-          <span>更新时间 {broker.updated_at ? formatDateTime(broker.updated_at) : "—"}</span>
-          <span>断开时间 {broker.disconnect_at ? formatDateTime(broker.disconnect_at) : "—"}</span>
-        </div>
-      </section>
+      </SectionPanel>
 
       <ExposeSection
         exposes={exposes}
@@ -130,37 +167,16 @@ export function BasicTab({
         onUpdate={onUpdateExpose}
       />
 
-      <section className="grid gap-3">
-        <h3 className="text-sm font-semibold">运维操作</h3>
+      <SectionPanel
+        icon={Wrench}
+        title="运维操作"
+        description="断开主连接或重启中继节点程序"
+      >
         <div className="flex flex-wrap items-center gap-2">
           <ReconnectButton slug={slug} online={broker.status} />
           <RestartButton slug={slug} online={broker.status} />
         </div>
-      </section>
-    </div>
-  )
-}
-
-function StatusDot({ online }: { online: boolean }) {
-  return (
-    <div className="flex items-center gap-2">
-      <TooltipHint content={online ? "在线" : "离线"}>
-        <span
-          role="status"
-          aria-label={online ? "在线" : "离线"}
-          className="inline-flex shrink-0 items-center"
-        >
-          <span
-            className={cn(
-              "size-2 rounded-full",
-              online
-                ? "bg-green-500 shadow-[0_0_6px_rgba(34,197,94,0.65)]"
-                : "bg-muted-foreground/50"
-            )}
-          />
-        </span>
-      </TooltipHint>
-      <span className="text-xs">{online ? "在线" : "离线"}</span>
+      </SectionPanel>
     </div>
   )
 }
@@ -175,29 +191,36 @@ function ExposeSection({
   onUpdate: (index: number, patch: Partial<ExposeAddress>) => void
 }) {
   return (
-    <section className="grid gap-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5">
-          <h3 className="text-sm font-semibold">暴露地址</h3>
+    <SectionPanel
+      icon={Link2}
+      title="暴露地址"
+      description={`${exposes.length} 个`}
+      actions={
+        <>
           <InfoTooltip label="暴露地址说明">
             <ul>
               <li>该地址会下发到探针节点配置中，供探针节点连接并上线。</li>
               <li>探针节点会按列表顺序依次尝试连接，直到成功为止。</li>
             </ul>
           </InfoTooltip>
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => onChange([...exposes, { name: "", addr: "" }])}
-        >
-          <Plus /> 添加地址
-        </Button>
-      </div>
-      <div className="grid gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-6 gap-1 px-1.5 text-[11px]"
+            onClick={() => onChange([...exposes, { name: "", addr: "" }])}
+          >
+            <Plus className="size-3" /> 添加地址
+          </Button>
+        </>
+      }
+    >
+      <div className="grid gap-1.5">
         {exposes.map((row, index) => (
-          <div key={index} className="grid grid-cols-[1fr_1.5fr_auto] gap-2">
+          <div
+            key={index}
+            className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_auto] items-center gap-1.5"
+          >
             <Input
               aria-label={`暴露地址 ${index + 1} 名称`}
               value={row.name}
@@ -208,17 +231,18 @@ function ExposeSection({
               aria-label={`暴露地址 ${index + 1} 地址`}
               value={row.addr}
               placeholder="例如 broker.example.com:9000"
+              className="font-mono"
               onChange={(event) => onUpdate(index, { addr: event.target.value })}
             />
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              className="size-8 text-muted-foreground hover:text-destructive"
+              className="text-muted-foreground hover:text-destructive size-8"
               aria-label="移除地址"
               onClick={() => onChange(exposes.filter((_, i) => i !== index))}
             >
-              <Trash2 />
+              <Trash2 className="size-3.5" />
             </Button>
           </div>
         ))}
@@ -226,7 +250,7 @@ function ExposeSection({
           <p className="text-muted-foreground text-xs">暂无暴露地址</p>
         )}
       </div>
-    </section>
+    </SectionPanel>
   )
 }
 
@@ -453,25 +477,5 @@ function RestartButton({ slug, online }: { slug: string; online: boolean }) {
         </DialogContent>
       </Dialog>
     </>
-  )
-}
-
-function ConnectField({
-  label,
-  value,
-  mono = false,
-}: {
-  label: string
-  value?: string
-  mono?: boolean
-}) {
-  const text = value && value.trim() ? value : "—"
-  return (
-    <div className="grid content-start gap-0.5">
-      <div className="text-muted-foreground text-[11px]">{label}</div>
-      <TooltipHint content={text}>
-        <div className={cn("truncate text-xs", mono && "font-mono")}>{text}</div>
-      </TooltipHint>
-    </div>
   )
 }

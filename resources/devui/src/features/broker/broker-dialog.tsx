@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { z } from "zod"
-import { Plus, Trash2 } from "lucide-react"
+import { Plus, Server, Trash2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -191,6 +191,7 @@ export function BrokerDialog({
               默认继承中心端配置，更多配置项可在详情页中编辑。
             </p>
             <ConfigSection
+              icon={Server}
               title="服务配置"
               enabled={Boolean(serverConfig)}
               onToggle={(on) => setServerConfig(on ? { addr: "" } : null)}

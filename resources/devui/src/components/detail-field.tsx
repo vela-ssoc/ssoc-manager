@@ -12,10 +12,12 @@ export function DetailField({
 }) {
   const text = value && value.trim() ? value : "—"
   return (
-    <div className="grid content-start gap-0.5">
-      <div className="text-muted-foreground text-[11px]">{label}</div>
+    <div className="grid min-w-0 content-start gap-1">
+      <div className="text-muted-foreground text-[10px] leading-none">{label}</div>
       <TooltipHint content={text}>
-        <div className={cn("truncate text-xs", mono && "font-mono")}>{text}</div>
+        <div className={cn("text-foreground truncate text-xs", mono && "font-mono")}>
+          {text}
+        </div>
       </TooltipHint>
     </div>
   )
