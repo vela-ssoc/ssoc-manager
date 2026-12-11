@@ -31,6 +31,10 @@ const AIChatPage = lazy(() =>
   import("@/pages/ai-chat").then((mod) => ({ default: mod.AIChatPage }))
 )
 
+const UnkernelPage = lazy(() =>
+  import("@/pages/unkernel").then((mod) => ({ default: mod.UnkernelPage }))
+)
+
 function PageLoading() {
   return (
     <div className="flex h-full items-center justify-center">
@@ -75,6 +79,16 @@ export default function App() {
               <Suspense fallback={<PageLoading />}>
                 <ExperimentalRoute id="ai-chat">
                   <AIChatPage />
+                </ExperimentalRoute>
+              </Suspense>
+            }
+          />
+          <Route
+            path="/unkernel"
+            element={
+              <Suspense fallback={<PageLoading />}>
+                <ExperimentalRoute id="unkernel">
+                  <UnkernelPage />
                 </ExperimentalRoute>
               </Suspense>
             }

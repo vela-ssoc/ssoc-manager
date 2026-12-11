@@ -26,6 +26,7 @@ jobs:
         working-directory: resources/devui
         run: |
           npm ci
+          npm run fetch:distro
           npm run build
 
       - name: Upload Frontend Artifact

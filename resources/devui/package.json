@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b --verbose && vite build",
+    "fetch:distro": "node scripts/fetch-distro.mjs",
     "lint": "eslint .",
     "preview": "vite preview"
   },
@@ -37,7 +38,9 @@
     "remark-gfm": "^4.0.1",
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.7.0",
+    "unkernel": "^0.3.0-261211-8c60aa6",
     "webdav": "^5.11.0",
+    "wland": "^0.1.0-261208-e72f4c9",
     "zod": "^4.6.7",
     "zod3": "npm:zod@^3.25.76"
   },

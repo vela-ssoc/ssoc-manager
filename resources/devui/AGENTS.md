@@ -28,8 +28,10 @@
 - @a2ui/react + @a2ui/web_core（0.15.0，A2UI v1.0 声明式 Agent UI 渲染）；官方包依赖 zod 3，
   项目主用 zod 4，因此通过 npm 别名 `zod3` 引入 v3 供自定义 A2UI 组件写 schema
 - @fontsource-variable/roboto-flex（A2UI 画布专用字体，与 A2UI Playground 一致；网页其它区域仍用项目等宽字体）
+- unkernel（浏览器内 wasm Linux 内核）+ wland（Wayland 合成器，`wland/client`，把 guest 应用显示为页面窗口）
 - 包管理器：`npm`（注意 Windows 下用 `npm.cmd`）
 - AI 助手页按路由懒加载（`React.lazy`），避免 A2UI 依赖进入主包
+- unkernel 页同样懒加载，且 `optimizeDeps.exclude: ["unkernel", "wland"]`（两者都用 `new URL(..., import.meta.url)` 定位 wasm）
 
 ## 3. 常用命令
 
@@ -83,11 +85,13 @@ src/
     server-events/       # SSE 事件流（连接、重连、订阅 hook、通知卡片、事件历史、铃铛面板）
     system-process/      # 系统进程（列表 + 连接/文件详情，中心端与中继节点复用）
     victoria-metrics/    # VictoriaMetrics 推送配置（api + types）
+    unkernel/            # unkernel 桌面（Debian + wland 窗口、内核控制台终端窗口）
     zip-archive/         # 归档（列表 + 创建/编辑弹窗 + api + types）
     zip-file/            # 归档内部文件（文件树 + 预览 + 编辑 + api + types）
   pages/                 # 路由页面
     login.tsx            # 扫码 / 账密 + TOTP 登录
     ai-chat.tsx          # AI 助手（实验性，SSE + A2UI）
+    unkernel.tsx         # unkernel 桌面 / 终端（实验性）
     ai-chat-model.tsx    # 聊天模型配置（连接 / 模型列表 / 系统提示词 / 技能）
     legacy.tsx           # 旧版界面 iframe
     minions.tsx          # 探针节点
@@ -120,36 +124,38 @@ src/
 
 路由定义在 `src/App.tsx`，除 `/login` 外均由 `RequireAuth` 保护；首页重定向到 `/legacy`。
 
-| 路由                        | 页面                           | 说明                                                                              |
-|-----------------------------|--------------------------------|-----------------------------------------------------------------------------------|
-| `/login`                    | `pages/login.tsx`              | 默认账密 + TOTP，OAuth 配置可用时滑入扫码选项卡                                   |
-| `/ai-chat`                  | `pages/ai-chat.tsx`            | AI 助手（实验功能）：AG-UI + A2UI，需在个人中心开启；路由守卫 + 懒加载              |
-| `/legacy`                   | `pages/legacy.tsx`             | 旧版 `/` iframe，暗色下整体反色；`?path=` 可指定 iframe 初始地址                   |
+| 路由                        | 页面                           | 说明                                                                                                                   |
+|-----------------------------|--------------------------------|------------------------------------------------------------------------------------------------------------------------|
+| `/login`                    | `pages/login.tsx`              | 默认账密 + TOTP，OAuth 配置可用时滑入扫码选项卡                                                                        |
+| `/ai-chat`                  | `pages/ai-chat.tsx`            | AI 助手（实验功能）：AG-UI + A2UI，需在个人中心开启；路由守卫 + 懒加载                                                 |
+| `/unkernel`                 | `pages/unkernel.tsx`           | unkernel（实验功能）：壁纸桌面 + 底部全宽任务栏；路由守卫 + 懒加载                                                      |
+| `/legacy`                   | `pages/legacy.tsx`             | 旧版 `/` iframe，暗色下整体反色；`?path=` 可指定 iframe 初始地址                                                       |
 | `/minions`                  | `pages/minions.tsx`            | 左侧 CMDB 部门树 + 右侧探针节点卡片（`department` 过滤）+ 分页 + 逻辑删除；点击卡片在卡片内展开「老 UI / 开发 UI」选择 |
-| `/minions/:id`              | `pages/minion-detail.tsx`      | 探针节点详情（开发 UI）：基本信息 / 连接历史 / 活跃子流（在线才可点）；老 UI 仍走 `/legacy?path=/#/node/{id}` |
-| `/brokers`                  | `pages/brokers.tsx`            | 中继节点行卡片：左侧信息，右侧最近 6 小时 CPU/内存/网络指标（一次拉全量，无分页） |
-| `/brokers/:slug`            | `pages/broker-detail.tsx`      | 中继节点详情（多 Tab）                                                            |
-| `/central`                  | `pages/central.tsx`            | 中心端（多 Tab）                                                                  |
-| `/zip-archives`             | `pages/zip-archive.tsx`        | 归档卡片 + 分页                                                                   |
-| `/zip-archives/:name`       | `pages/zip-archive-detail.tsx` | 文件树 + Monaco 预览编辑                                                          |
-| `/reverse-proxies`          | `pages/reverse-proxies.tsx`    | 反向代理表格 CRUD                                                                 |
-| `/configs/oauth`            | `pages/oauth-config.tsx`       | 身份验证（OAuth 登录配置）                                                        |
-| `/configs/ai-chat-model`    | `pages/ai-chat-model.tsx`      | 聊天模型配置：服务地址、API Key、可用模型、系统提示词、SKILL 技能                  |
-| `/configs/cmdb`             | `pages/cmdb-config.tsx`        | CMDB 配置：默认「数据浏览」选项卡（内嵌 `CMDMBrowsePage embedded`），可切到「配置」 |
-| `/configs/certificate`      | `pages/certificate.tsx`        | TLS 证书列表 + 新建/编辑 + 解析预览                                               |
-| `/configs/cmdb/browse`      | `pages/cmdb-browse.tsx`        | CMDB 数据浏览（左侧部门树 + 右侧资产分页表格）                                    |
-| `/configs/victoria-metrics` | `pages/victoria-metrics.tsx`   | VictoriaMetrics 推送配置                                                          |
-| `/configs/redis`            | `pages/redis-config.tsx`       | Redis 配置 + 选项卡（运行信息 / 数据浏览 / 命令行）                                 |
-| `/ssoc`                     | `pages/risk-dashboard.tsx`     | 风险大屏 iframe（overlay）                                                        |
-| `/hone`                     | `pages/hone-dashboard.tsx`     | 蜜罐大屏 iframe（overlay）                                                        |
-| `/oas3`                     | `pages/oas3.tsx`               | 接口文档 iframe                                                                   |
-| `/settings`                 | `pages/settings.tsx`           | 主题 / 强调色 / 字体                                                              |
+| `/minions/:id`              | `pages/minion-detail.tsx`      | 探针节点详情（开发 UI）：基本信息 / 连接历史 / 活跃子流（在线才可点）；老 UI 仍走 `/legacy?path=/#/node/{id}`          |
+| `/brokers`                  | `pages/brokers.tsx`            | 中继节点行卡片：左侧信息，右侧最近 6 小时 CPU/内存/网络指标（一次拉全量，无分页）                                      |
+| `/brokers/:slug`            | `pages/broker-detail.tsx`      | 中继节点详情（多 Tab）                                                                                                 |
+| `/central`                  | `pages/central.tsx`            | 中心端（多 Tab）                                                                                                       |
+| `/zip-archives`             | `pages/zip-archive.tsx`        | 归档卡片 + 分页                                                                                                        |
+| `/zip-archives/:name`       | `pages/zip-archive-detail.tsx` | 文件树 + Monaco 预览编辑                                                                                               |
+| `/reverse-proxies`          | `pages/reverse-proxies.tsx`    | 反向代理表格 CRUD                                                                                                      |
+| `/configs/oauth`            | `pages/oauth-config.tsx`       | 身份验证（OAuth 登录配置）                                                                                             |
+| `/configs/ai-chat-model`    | `pages/ai-chat-model.tsx`      | 聊天模型配置：服务地址、API Key、可用模型、系统提示词、SKILL 技能                                                      |
+| `/configs/cmdb`             | `pages/cmdb-config.tsx`        | CMDB 配置：默认「数据浏览」选项卡（内嵌 `CMDMBrowsePage embedded`），可切到「配置」                                    |
+| `/configs/certificate`      | `pages/certificate.tsx`        | TLS 证书列表 + 新建/编辑 + 解析预览                                                                                    |
+| `/configs/cmdb/browse`      | `pages/cmdb-browse.tsx`        | CMDB 数据浏览（左侧部门树 + 右侧资产分页表格）                                                                         |
+| `/configs/victoria-metrics` | `pages/victoria-metrics.tsx`   | VictoriaMetrics 推送配置                                                                                               |
+| `/configs/redis`            | `pages/redis-config.tsx`       | Redis 配置 + 选项卡（运行信息 / 数据浏览 / 命令行）                                                                    |
+| `/ssoc`                     | `pages/risk-dashboard.tsx`     | 风险大屏 iframe（overlay）                                                                                             |
+| `/hone`                     | `pages/hone-dashboard.tsx`     | 蜜罐大屏 iframe（overlay）                                                                                             |
+| `/oas3`                     | `pages/oas3.tsx`               | 接口文档 iframe                                                                                                        |
+| `/settings`                 | `pages/settings.tsx`           | 主题 / 强调色 / 字体                                                                                                   |
 
 Sidebar 导航项定义在 `components/layout/app-layout.tsx`：旧版界面、探针节点、中继节点、中心端、
 虚拟文件、反向代理、配置管理（可折叠：身份验证 / TLS 证书 / 聊天模型）、数据源（可折叠：CMDB / Redis / VictoriaMetrics）、
-扩展页面（可折叠：风险大屏 / 蜜罐大屏 / 接口文档）；底部为用户菜单：触发按钮显示头像 + 昵称 + `公司 · 用户名`，点开后只有「个人中心」和「退出登录」两项
-（不再重复展示用户信息，也取消了右上角关闭按钮）。
-**实验功能统一走「个人中心 → 实验功能」开关**（`src/lib/experimental-features.ts`）：
+扩展页面（可折叠：风险大屏 / 蜜罐大屏 / 接口文档）；底部为用户菜单：触发按钮显示头像 + 昵称 + `公司 · 用户名`
+，点开后只有「个人中心」和「退出登录」两项
+（不再重复展示用户信息，也取消了右上角关闭按钮）。 **实验功能统一走「个人中心 → 实验功能」开关**（
+`src/lib/experimental-features.ts`）：
 所有实验功能对所有环境、所有用户**默认关闭**，开启状态存 `localStorage` 的
 `devui.experimental.<id>`（值 `1` / `0`）。开启后不会单独出现在一级导航，而是统一收纳到 Sidebar
 末尾的「实验功能」折叠分组下；没有开启任何实验功能时该分组不显示。`/ai-chat` 路由有守卫，
@@ -297,48 +303,140 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
 
 ### 中心端
 
-| 方法     | 路径                          | 用途                                                                                                                                 | 前端封装                                           |
-|----------|-------------------------------|--------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------|
-| GET      | `/itself/config/effect`       | 当前生效配置（含 boot 数据库信息）                                                                                                   | `centralApi.effectConfig` `brokerApi.effectConfig` |
-| GET      | `/itself/config`              | 已保存但可能未生效的最新配置                                                                                                         | `centralApi.latestConfig`                          |
-| POST     | `/itself/config`              | 修改/新增配置                                                                                                                        | `centralApi.updateConfig`                          |
-| GET      | `/itself/buildinfo`           | 编译信息                                                                                                                             | `centralApi.buildInfo`                             |
-| GET      | `/itself/version`            | 版本号（**匿名**，返回 `{ data: "yy.MM.dd[+hash]" }`），登录页 footer 使用                                                          | `versionApi.get`                                   |
-| GET      | `/itself/exit`                | 定时退出截止时间                                                                                                                     | `centralApi.exitDeadline`                          |
-| POST     | `/itself/exit`                | 定时退出（`seconds`）                                                                                                                | `centralApi.exit`                                  |
-| DELETE   | `/itself/exit`                | 取消退出                                                                                                                             | `centralApi.exitCancel`                            |
-| GET      | `/itself/crontab/jobs`        | 定时任务列表                                                                                                                         | `centralApi.crontabJobs`                           |
-| DELETE   | `/itself/crontab/job`         | 删除定时任务（`id`）                                                                                                                 | `centralApi.crontabRemove`                         |
-| GET      | `/itself/route/brokers`       | 中继节点侧接口列表                                                                                                                   | `centralApi.brokerRoutes`                          |
-| GET      | `/itself/route/exposes`       | 用户侧接口列表                                                                                                                       | `centralApi.exposeRoutes`                          |
-| GET      | `/victoria-metrics/api/v1/query`       | VictoriaMetrics 即时查询（反向代理到 `/vmp/*path`，后端路由为 `ANY /victoria-metrics/*path`）                                          | `instantQuery`                                     |
-| GET      | `/victoria-metrics/api/v1/query_range` | VictoriaMetrics 区间查询                                                                                                             | `rangeQuery`                                       |
-| ANY      | `/webdav`、`/webdav/*`        | 中心端文件管理（WebDAV）                                                                                                             | `centralDavEndpoint`                               |
-| GET      | `/system/pty`（WebSocket）    | 中心端虚拟终端                                                                                                                       | `WebTerminal`                                      |
-| GET      | `/system/processes`           | 系统进程列表                                                                                                                         | `systemProcessApi.list`                            |
-| GET      | `/system/process/connections` | 进程打开的连接（`pid`）                                                                                                              | `systemProcessApi.connections`                     |
-| GET      | `/system/process/openfiles`   | 进程关联的文件描述符（`pid`）                                                                                                        | `systemProcessApi.openFiles`                       |
-| GET/POST | `/oauth/config`               | OAuth 身份验证配置（`name,enabled,client_id,client_secret,authorization_endpoint,token_endpoint,userinfo_endpoint,redirect_uris,scopes`） | `oauthConfigApi.get/update`                        |
-| GET      | `/oauth/provider`             | 登录页 OAuth 提供商信息（`origin`，返回 `client_id` / `redirect_uri` / `authorization_endpoint`）                                    | `oauthProviderApi.get`                             |
-| GET/POST | `/ai-chat-model`              | 聊天模型配置（`{enabled,base_url,api_key,models,prompt}`），单例 upsert                                                              | `aiChatModelApi.get/update`                        |
-| GET      | `/ai-chat-model/models`       | 启用状态下返回允许使用的模型列表 `{ records: string[] }`                                                                             | `aiChatModelApi.models`                            |
-| POST     | `/ai-chat-model/models`       | body `{base_url,api_key}`，拉取上游模型列表（OpenAI `/models`，返回 `{ data: [{ id, ... }] }`）                                       | `aiChatModelApi.listModels`                        |
-| GET      | `/ai-chat-skills`             | SKILL 技能列表 `{ records: AIChatSkill[] }`                                                                                           | `aiChatSkillApi.list`                              |
-| POST     | `/ai-chat-skill`              | 新建技能（`{enabled,content}`，content 为带 YAML front matter 的 Markdown）                                                           | `aiChatSkillApi.create`                            |
-| PUT      | `/ai-chat-skill`              | 更新技能（`{id,enabled,content}`）                                                                                                    | `aiChatSkillApi.update`                            |
-| DELETE   | `/ai-chat-skill`              | 删除技能（query `id`）                                                                                                                | `aiChatSkillApi.remove`                            |
-| GET      | `/sse/event`                  | SSE 事件流订阅（`Accept: text/event-stream`）                                                                                        | `features/server-events/client.ts`                 |
-| POST     | `/oauth/dong`                 | 扫码 code 登录（`code` + `redirect_uri`）                                                                                            | `oauthApi.dong`                                    |
-| GET/POST | `/cmdb-config`                | CMDB 服务地址与访问凭证（`{enabled,endpoint,key,secret}`），单例 upsert                                                               | `cmdbConfigApi.get/update`                         |
-| GET      | `/cmdb/departments`           | CMDB 部门树（`{records: CMDBNode[]}`，树形分层）                                                                                     | `cmdbApi.departments`                              |
-| GET      | `/cmdb/assets`                | CMDB 资产分页（`page/size/q/department/ci_type`，`ci_type` 可重复传多个）                                                            | `cmdbApi.assets`                                   |
-| GET/POST | `/victoria-metrics-config`    | VictoriaMetrics 推送配置（`{enabled,address,tenant,username,password,headers}`，`tenant` 为 `{account_id,project_id}` 或 `null`） | `victoriaMetricsApi.get/update`                    |
-| GET/POST | `/redis-config`              | Redis 连接配置（`{enabled,addresses,username,password,cluster_mode,master_name,db}`，单例 upsert）                                    | `redisConfigApi.get/upsert`                        |
-| GET      | `/redis/info`                | 实时 `INFO`（`section` 可重复传多个），返回 `{ data: "<INFO 文本>" }`                                                                | `redisConfigApi.info`                              |
-| POST     | `/redis/do`                  | 执行任意 Redis 命令（body `{ args: string[], privilege: bool }`，1~20 个），返回 `{ data: <原样结果> }`                          | `redisConfigApi.do`                                |
-| GET      | `/redis-config/safe-commands` | 安全命令白名单（大写命令名数组），用于命令行提交前的拦截                                                                              | `redisConfigApi.safeCommands`                      |
-| GET      | `/redis/keys`                | SCAN 扫描 Key（`size/match/cursor`），返回 `{ keys: [{key,type,ttl,memory}], cursor }`                                                | `redisConfigApi.keys`                              |
-| GET      | `/redis/value`               | Key 内容（`key/size/match/cursor`），返回 `{ key, type, data, cursor }`；`data` 结构随类型变化                                        | `redisConfigApi.value`                             |
+| 方法     | 路径                                   | 用途                                                                                                                                      | 前端封装                                           |
+|----------|----------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------|
+| GET      | `/itself/config/effect`                | 当前生效配置（含 boot 数据库信息）                                                                                                        | `centralApi.effectConfig` `brokerApi.effectConfig` |
+| GET      | `/itself/config`                       | 已保存但可能未生效的最新配置                                                                                                              | `centralApi.latestConfig`                          |
+| POST     | `/itself/config`                       | 修改/新增配置                                                                                                                             | `centralApi.updateConfig`                          |
+| GET      | `/itself/buildinfo`                    | 编译信息                                                                                                                                  | `centralApi.buildInfo`                             |
+| GET      | `/itself/version`                      | 版本号（**匿名**，返回 `{ data: "yy.MM.dd[+hash]" }`），登录页 footer 使用                                                                | `versionApi.get`                                   |
+| GET      | `/itself/exit`                         | 定时退出截止时间                                                                                                                          | `centralApi.exitDeadline`                          |
+| POST     | `/itself/exit`                         | 定时退出（`seconds`）                                                                                                                     | `centralApi.exit`                                  |
+| DELETE   | `/itself/exit`                         | 取消退出                                                                                                                                  | `centralApi.exitCancel`                            |
+| GET      | `/itself/crontab/jobs`                 | 定时任务列表                                                                                                                              | `centralApi.crontabJobs`                           |
+| DELETE   | `/itself/crontab/job`                  | 删除定时任务（`id`）                                                                                                                      | `centralApi.crontabRemove`                         |
+| GET      | `/itself/route/brokers`                | 中继节点侧接口列表                                                                                                                        | `centralApi.brokerRoutes`                          |
+| GET      | `/itself/route/exposes`                | 用户侧接口列表                                                                                                                            | `centralApi.exposeRoutes`                          |
+| GET      | `/victoria-metrics/api/v1/query`       | VictoriaMetrics 即时查询（反向代理到 `/vmp/*path`，后端路由为 `ANY /victoria-metrics/*path`）                                             | `instantQuery`                                     |
+| GET      | `/victoria-metrics/api/v1/query_range` | VictoriaMetrics 区间查询                                                                                                                  | `rangeQuery`                                       |
+| ANY      | `/webdav`、`/webdav/*`                 | 中心端文件管理（WebDAV）                                                                                                                  | `centralDavEndpoint`                               |
+| GET      | `/system/pty`（WebSocket）             | 中心端虚拟终端                                                                                                                            | `WebTerminal`                                      |
+| GET      | `/system/processes`                    | 系统进程列表                                                                                                                              | `systemProcessApi.list`                            |
+| GET      | `/system/process/connections`          | 进程打开的连接（`pid`）                                                                                                                   | `systemProcessApi.connections`                     |
+| GET      | `/system/process/openfiles`            | 进程关联的文件描述符（`pid`）                                                                                                             | `systemProcessApi.openFiles`                       |
+| GET/POST | `/oauth/config`                        | OAuth 身份验证配置（`name,enabled,client_id,client_secret,authorization_endpoint,token_endpoint,userinfo_endpoint,redirect_uris,scopes`） | `oauthConfigApi.get/update`                        |
+| GET      | `/oauth/provider`                      | 登录页 OAuth 提供商信息（`origin`，返回 `client_id` / `redirect_uri` / `authorization_endpoint`）                                         | `oauthProviderApi.get`                             |
+| GET/POST | `/ai-chat-model`                       | 聊天模型配置（`{enabled,base_url,api_key,models,prompt}`），单例 upsert                                                                   | `aiChatModelApi.get/update`                        |
+| GET      | `/ai-chat-model/models`                | 启用状态下返回允许使用的模型列表 `{ records: string[] }`                                                                                  | `aiChatModelApi.models`                            |
+| POST     | `/ai-chat-model/models`                | body `{base_url,api_key}`，拉取上游模型列表（OpenAI `/models`，返回 `{ data: [{ id, ... }] }`）                                           | `aiChatModelApi.listModels`                        |
+| GET      | `/ai-chat-skills`                      | SKILL 技能列表 `{ records: AIChatSkill[] }`                                                                                               | `aiChatSkillApi.list`                              |
+| POST     | `/ai-chat-skill`                       | 新建技能（`{enabled,content}`，content 为带 YAML front matter 的 Markdown）                                                               | `aiChatSkillApi.create`                            |
+| PUT      | `/ai-chat-skill`                       | 更新技能（`{id,enabled,content}`）                                                                                                        | `aiChatSkillApi.update`                            |
+| DELETE   | `/ai-chat-skill`                       | 删除技能（query `id`）                                                                                                                    | `aiChatSkillApi.remove`                            |
+| GET      | `/sse/event`                           | SSE 事件流订阅（`Accept: text/event-stream`）                                                                                             | `features/server-events/client.ts`                 |
+| POST     | `/oauth/dong`                          | 扫码 code 登录（`code` + `redirect_uri`）                                                                                                 | `oauthApi.dong`                                    |
+| GET/POST | `/cmdb-config`                         | CMDB 服务地址与访问凭证（`{enabled,endpoint,key,secret}`），单例 upsert                                                                   | `cmdbConfigApi.get/update`                         |
+| GET      | `/cmdb/departments`                    | CMDB 部门树（`{records: CMDBNode[]}`，树形分层）                                                                                          | `cmdbApi.departments`                              |
+| GET      | `/cmdb/assets`                         | CMDB 资产分页（`page/size/q/department/ci_type`，`ci_type` 可重复传多个）                                                                 | `cmdbApi.assets`                                   |
+| GET/POST | `/victoria-metrics-config`             | VictoriaMetrics 推送配置（`{enabled,address,tenant,username,password,headers}`，`tenant` 为 `{account_id,project_id}` 或 `null`）         | `victoriaMetricsApi.get/update`                    |
+| GET/POST | `/redis-config`                        | Redis 连接配置（`{enabled,addresses,username,password,cluster_mode,master_name,db}`，单例 upsert）                                        | `redisConfigApi.get/upsert`                        |
+| GET      | `/redis/info`                          | 实时 `INFO`（`section` 可重复传多个），返回 `{ data: "<INFO 文本>" }`                                                                     | `redisConfigApi.info`                              |
+| POST     | `/redis/do`                            | 执行任意 Redis 命令（body `{ args: string[], privilege: bool }`，1~20 个），返回 `{ data: <原样结果> }`                                   | `redisConfigApi.do`                                |
+| GET      | `/redis-config/safe-commands`          | 安全命令白名单（大写命令名数组），用于命令行提交前的拦截                                                                                  | `redisConfigApi.safeCommands`                      |
+| GET      | `/redis/keys`                          | SCAN 扫描 Key（`size/match/cursor`），返回 `{ keys: [{key,type,ttl,memory}], cursor }`                                                    | `redisConfigApi.keys`                              |
+| GET      | `/redis/value`                         | Key 内容（`key/size/match/cursor`），返回 `{ key, type, data, cursor }`；`data` 结构随类型变化                                            | `redisConfigApi.value`                             |
+
+### unkernel 桌面（实验性）
+
+- 页面 `/unkernel`，实验功能 id `unkernel`（个人中心开启）。整页就是桌面，没有页面标题栏/选项卡：
+  背景为固定紫色渐变壁纸（`linear-gradient(160deg, #432150, #1e1336 42%, #0a0912)`），
+  底部是 Windows 式全宽任务栏（`h-10`、`bg-black/25` + `backdrop-blur-xl`、常显不自动隐藏）：
+  左侧为启动项（终端 / 系统监控 / 内核日志 / 端口映射 / 运行）与已开窗口，右侧为 Debian 状态、vCPU、网络、时钟、设置与电源菜单；没有顶部菜单栏。
+  启动前（`phase === "idle"`）不显示壁纸与任务栏，只显示配置面板。
+- 单实例：只在点击「开机」时用 Web Locks（`navigator.locks.request("devui.unkernel.instance", { ifAvailable: true })`）
+  做预检查，拿不到锁就 toast「另一个标签页正在运行 unkernel」并中止启动；锁在内核停止/退出或页面关闭时释放。
+  页面刚打开不做检查（避免刷新时锁尚未释放导致误报）；无 Web Locks 的浏览器不限制。
+- 窗口透明度：聚焦窗口 90%（`opacity: .9`），失焦 70%（`.7`）并带 160ms 过渡；wland 窗口由 `applyWindows` 给对应
+  `.wland-window` 打 `data-focused`（`index.css` 中控制），终端 / 系统监控通过 `focused` prop 控制。焦点目标由
+  `focusTarget`（`console | monitor | app`）统一维护。
+- 启动前参数是 macOS 风格「设置」窗口（`launch-settings.tsx`）：左侧分节 机器 / 存储 / 网络，右侧滑块与开关，
+  无标题栏与阴影，内容区固定 380px 高避免切换分节时尺寸跳变；底部右侧普通「开机」按钮（Power 图标 + 文字）。机器页：CPU 1/2/4 核（>1 需要页面跨源隔离，否则滑块禁用并回退 1）、
+  内存 1/2/4 GB、JIT 开关；存储页：数据盘开关 + 磁盘 4–12 GiB 滑块（重启生效、只增不减）、站点存储用量条（`navigator.storage.estimate()`）、数据盘大小（`dataDiskInfo()`）与「重置数据盘」；网络页：网络开关 + WISP 地址输入
+  （默认开，关闭时不创建 WISP 后端；地址立即写入 `devui.unkernel.wisp`，空值回退默认）。
+  启动参数存 `devui.unkernel.launch`（`launch-options.ts`）。
+- 依赖：`unkernel@0.3.0-261211-8c60aa6`（wasm Linux 内核）与 `wland@0.1.0-261208-e72f4c9`（Wayland 合成器，`wland/client`）；两者都需
+  `optimizeDeps.exclude`，页面按路由懒加载。内核与合成器的 wasm（`unkernel.wasm`、`wland.wasm`）由 Vite 打进
+  `assets/`，开发时由 dev server 从 `node_modules` 提供，均同源加载，不依赖外网。
+- 桌面引导 Debian 13 镜像：**优先本地 `public/distros/debian.erofs`**（`npm run fetch:distro` 从
+  `mirror.unkernel.dev` 下载，脚本会带 `Origin: http://localhost`（镜像有来源白名单），已 gitignore，
+  构建时随 `public/` 复制到 `static/devui/distros/`）。
+  启动前用 `HEAD` 校验（`content-length > 10 MiB` 且不是 `text/html`），本地缺失才回退到
+  `https://mirror.unkernel.dev/github/pithings/unkernel/releases/download/<tag>/debian.erofs`。
+  当前 unkernel 版本 `0.3.0-261211-8c60aa6`，镜像与 `REMOTE_DISTRO` 的 `<tag>` 需与该版本一致。
+  两条路径都按 Range 分片读取（Vite dev 与 Go 静态服务均已确认返回 `206` + `Content-Range`）。
+  `shm: true`，用 `createStreamLink(vm.vsock.listen(1023))` 把 wland 接到 guest 内的 `wlandr`。
+- 终端：Dock 的「终端」**不是 guest 应用**，而是页面内 xterm 直接绑定 guest 串口控制台
+  （`vm.onOutput` / `vm.write` / `vm.resize`，打开后把列宽同步给 hvc0），因此秒开（实测 ~50 ms）、
+  不需要安装任何软件、也不需要网络；`ps` 里的 tty 是 `hvc0`，与 unkernel.dev 官网一致。
+  **开机完成后自动打开终端**，并把本次启动流水作为其首次内容（`openConsole` 从 `bootLogRef` 取一次）；
+  关闭后再次打开只发一个换行拿新提示符，不重复启动日志。终端不打印 ASCII banner，只保留 `[  OK  ] ...`
+  启动流水；选中文字后 `Ctrl/Cmd + C` 复制，`Ctrl/Cmd + V` 粘贴（`attachCustomKeyEventHandler`，
+  未选中时 `Ctrl + C` 仍发送中断信号）。
+- 系统监控：Dock「系统监控」打开 `system-monitor.tsx` 窗口（不是 htop）。每 2 s 用 `vm.exec` 读 guest 的
+  `/proc/stat`、`/proc/meminfo`、`/proc/net/dev`、`df -k`、`ps -eo`，并结合 `vm.stats()`（JIT/块设备/uptime）
+  展示 CPU、内存、磁盘、网络、模拟器卡片与进程表；窗口可拖动、八向缩放。
+  窗口支持标题栏拖动、八向拉伸（边/角，最小 320×200、受桌面边界限制）和双击标题栏最大化/还原；
+  拉伸由 `ResizeObserver` 触发 xterm `fit()` 并调用 `vm.resize(cols, rows)`。
+- 启动流水：`start()` 用 `checkSupport()` / `onProgress` 各阶段 / `vm.distro.size` / `dataDiskInfo()`
+  记录真实耗时，终端打开时先打印 `[  OK  ] ...` 列表，启动浮层同步显示同一份
+  `bootLog`。数字必须来自实际测量，不要写死。
+- 内核日志：Dock「内核日志」打开 `kernel-log.tsx` 窗口，用 `vm.exec("sh", ["-c", "dmesg"])` 读 guest 内核环形缓冲区；
+  默认每 3 秒自动刷新（可关闭），支持关键字过滤、行数统计、手动刷新，最多保留末尾 2000 行；
+  `error/fail/panic/oops` 等红字、`warn` 黄字。窗口同样支持拖动、八向缩放、双击标题栏最大化与聚焦透明度。
+- 端口映射：Dock「端口映射」打开 `port-map.tsx`，每 3 秒解析 guest 的 `/proc/net/tcp`、`/proc/net/tcp6`
+  （`st === 0A`）列出监听端口，并通过 `/proc/<pid>/fd` 的 `socket:[inode]` 反查进程名（`ports.ts`）。
+  打开映射后，页面注册 `/devui/unkernel-sw.js`（`public/`，scope `/devui/`）：
+  - Service Worker 只为 `/devui/uk/<port>/*` 的请求服务，其余原样放行（前缀由 SW 自身 URL 推导，见 `unkernel-sw.js`）；
+  - SW 只询问 URL 以 `/unkernel` 结尾的窗口客户端，多客户端并行询问，优先采用 `kernel: true`（内核在运行）页面的应答，无内核页面（`kernel: false`）只作为兜底（单个超时 10 秒），避免被映射页/其它标签拖到超时；
+    拿到请求后页面用 `connectGuest(vm.vsock, port)` + `fetchOver()`（`port-bridge.ts`）连 guest 的 `127.0.0.1:<port>`，
+    回传状态、头与 body；未映射端口由页面立即返回 403「端口未映射」；
+  - 映射端口存 `devui.unkernel.mapped`，页面关闭或内核停机时返回 503；只支持 HTTP（无 WebSocket），
+    且 Service Worker 需要 HTTPS 或 localhost（HTTP 页面会在窗口底部提示不可用）。
+  - SW 自身的 400 / 503 / 502（端口无效、没有 unkernel 页面、页面 10 秒未应答）与页面回传的 `bridge` 错误
+    （内核未运行、端口未映射、无法连接 guest）统一渲染为中文错误页（`errorPage()`：nginx 风格卡片、状态码 +
+    中文标题 + 英文短语 + 请求信息，自动跟随明暗配色）；guest 正常返回的响应原样透传。
+- 图形应用：需要真正的 Wayland/X11 程序时用 `wland <命令>`（Dock「运行命令」）；应用要先用 `apt-get install` 装进 guest。
+  早期版本用 `foot` 作为终端，会每次启动触发 apt 安装（~25 s），已废弃。
+- 窗口：**使用 wland 默认挂载与原生装饰**（不传 `mount`，`decorations` 用默认 `client`）——Wayland/X11 应用自己画
+  标题栏、最小化/最大化/关闭，页面不再套第二层边框；wland 负责层叠、点击置顶与 Alt 拖动。Dock 末尾列出窗口列表。
+  guest 应用内容由 wland 画布渲染，页面 chrome 全部使用项目主题变量。
+- 焦点层级：GUI 应用获得焦点时（wland `onFocusChange`）桌面容器 `.uk-desktop` 提到 `z-index: 40`，
+  应用层压在终端/监控之上；点击终端或监控会 `wl.input.blur()` 并把容器降回 `5`。底部任务栏固定 `z-40`。
+  容器本身 `pointer-events: none`，由 wland 画布（`pointer-events: auto`）接收点击，避免透明层挡住下层窗口。
+  终端与系统监控共用 `host-layer.ts` 的 `nextHostZ()`（10–30 循环）分配层级，点击窗口或任务栏窗口条都会重新取号置顶；
+  wland 应用之间由 wland 自身在 pointerdown 时提升。Radix 弹窗/菜单固定 `z-50`，必须高于以上所有层级，否则会被窗口盖住。
+- 持久化：`disks: [{ kind: "data", template: "bundled" }]` 挂载 IndexedDB 数据盘，guest 的 root overlay 存在
+  `/data/distros/debian/`；手动 `apt install` 的图形应用与 `/data` 变更重启后保留。
+  设置弹窗提供「清空持久数据盘」（先 `stop()` 再 `resetDataDisk()`）。
+- 启动耗时（实测）：内核启动到就绪 ~0.5–1 s，终端窗口 ~50 ms；数据盘让第二次启动更快。
+- 性能：`buffers.view()` 使用 `ShmFile.views()` 做零拷贝（`inPlace` 时），不要删除，否则每帧整块 `read()` 复制会明显卡顿。
+  当前内联单 CPU（页面没有 COOP/COEP，无法 `cpus > 1` / 共享内存 / worker）；要接近官网性能需后端为 `/devui`
+  返回 `Cross-Origin-Opener-Policy: same-origin` + `Cross-Origin-Embedder-Policy: require-corp`，再开多 CPU 与 worker。
+- 网络：默认 `wispBackend` + `fetchRoutes`，**只有页面 hostname 是 `localhost` 时**才把 `deb.debian.org` 路由到
+  `https://mirror.unkernel.dev/deb`（`aptRoutes()`）；其它 origin（127.0.0.1、局域网 IP、域名）直接走 WISP。
+  原因：`mirror.unkernel.dev` 只放行 `Origin: http://localhost[:port]`（以及 `unkernel.dev`），其它 origin 一律
+  `403 Origin not allowed`——APT 报的 `[IP: 198.51.100.1]` 就是 `fetchRoutes` 的占位路由 IP，不是真实地址。
+  WISP 默认 `wss://anura.pro`（公共、无 Origin 校验），可在桌面设置里修改并存 `devui.unkernel.wisp`；状态靠一条探测 WebSocket 判定，
+  任务栏网络图标悬浮显示最后一条 WISP 日志。
+  官方 `wss://wisp.unkernel.dev:6680/` 只接受 `unkernel.dev` / `localhost` / `127.0.0.1`；WebMC 的
+  `wss://webmc.xyz/api/wisp` 不是可用的 WISP 端点（升级后立即 1005 关闭）。
+- DNS 模式（网络配置里可选，存 `devui.unkernel.launch` 的 `dns` / `doh`）：
+  - `fakeip`（默认）：不给 `wispBackend` 传 `lookup`，域名由 WISP 服务器解析，guest 看到 `198.18.0.0/15` 占位地址；
+  - `doh`：`createDohLookup(doh)`（`dns.ts`）用 JSON DoH 解析出真实 A 记录后交给 WISP 按地址连接。
+    端点默认 `https://dns.alidns.com/resolve`（可用时优先），失败自动回退 doh.pub / dns.google / Cloudflare；
+    国内网络下 Google / Cloudflare 通常不可达，所以默认用阿里 DNS。`deb.debian.org` 在 localhost 下仍先被
+    `fetchRoutes` 拦截，其它 origin 走 WISP，均不受 DNS 模式影响。
+- 浏览器需要 JSPI（Chrome / Edge 137+，Firefox 153+，Safari 27+）；未通过 `checkSupport()` 时终端选项卡会给出原因。
 
 ### 证书
 
@@ -367,28 +465,31 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
 列表主数据源为 v3 `/minions`（`ssoc-manager/appv3/restapi/minion.go`），返回 `repository.Pages` 结构
 `{ page, size, total, records }`，记录为 `dal/model.Minion`：
 
-| 方法   | 路径              | 用途                                                                    | 前端封装                  |
-|--------|-------------------|-------------------------------------------------------------------------|---------------------------|
-| GET    | `/api/v3/minions` | 分页（`page/size/q/department`），`department` 同时匹配本部门与子部门   | `minionApi.pageNodes`     |
-| GET    | `/api/v1/minions` | 旧版分页（`current/size/keyword`，可选 `filters` JSON），已不被页面使用 | `minionApi.page`          |
-| GET    | `/api/v1/minion`  | 详情（`id`），含 `broker_slug`；详情页唯一数据源，v3 暂无详情接口        | `minionApi.detail`        |
-| DELETE | `/api/v1/minion`  | 逻辑删除（`filters` JSON），v3 暂无删除接口，页面仍走旧接口             | `minionApi.logicalDelete` |
-| GET    | `/api/v3/agent/connect-histories` | 探针连接历史分页（`id` + `page/size`），按 `disconnected_at` 倒序 | `minionApi.connectHistories` |
-| GET    | `/api/v3/br/{slug}/api/v3/agent/substreams` | 探针活跃子流（真实路由 `GET /api/v3/agent/substreams?id=`，经中继节点内部代理） | `minionApi.substreams` |
-| DELETE | `/api/v3/br/{slug}/api/v3/agent/substream`  | 结束探针子流（真实路由 `DELETE /api/v3/agent/substream?id=&stream_id=`） | `minionApi.killSubstream` |
+| 方法   | 路径                                        | 用途                                                                            | 前端封装                     |
+|--------|---------------------------------------------|---------------------------------------------------------------------------------|------------------------------|
+| GET    | `/api/v3/minions`                           | 分页（`page/size/q/department`），`department` 同时匹配本部门与子部门           | `minionApi.pageNodes`        |
+| GET    | `/api/v1/minions`                           | 旧版分页（`current/size/keyword`，可选 `filters` JSON），已不被页面使用         | `minionApi.page`             |
+| GET    | `/api/v1/minion`                            | 详情（`id`），含 `broker_slug`；详情页唯一数据源，v3 暂无详情接口               | `minionApi.detail`           |
+| DELETE | `/api/v1/minion`                            | 逻辑删除（`filters` JSON），v3 暂无删除接口，页面仍走旧接口                     | `minionApi.logicalDelete`    |
+| GET    | `/api/v3/agent/connect-histories`           | 探针连接历史分页（`id` + `page/size`），按 `disconnected_at` 倒序               | `minionApi.connectHistories` |
+| GET    | `/api/v3/br/{slug}/api/v3/agent/substreams` | 探针活跃子流（真实路由 `GET /api/v3/agent/substreams?id=`，经中继节点内部代理） | `minionApi.substreams`       |
+| DELETE | `/api/v3/br/{slug}/api/v3/agent/substream`  | 结束探针子流（真实路由 `DELETE /api/v3/agent/substream?id=&stream_id=`）        | `minionApi.killSubstream`    |
 
 - v3 后端目前 **未使用** `q` 参数（`service/minion.go` 只处理 `department`），搜索框会把值传给后端但暂无过滤效果。
 - v3 记录 **不含** `tags` / `cpu_core` / `mem_total` / `mem_free`（这些来自旧版视图与 `sys_info` 表），
   卡片因此只展示 `machine_id / edition / goos / broker_name / org_path / idc / comment / heartbeat_at`。
-- 详情页 `/minions/:id` 当前三个选项卡，标题栏与「基本信息」共用一次 `minionApi.detail`（旧版 `/api/v1/minion`，含 `broker_slug`）：
-  - **基本信息**（`features/minion/basic-info.tsx`）：节点 / 系统 / 资源 / 归属信息 + 标签、人工备注、节点描述；
-    字段按 `param.MinionDetail` 全量渲染，内存类字段用 `formatBytes`，`boot_at` 是 Unix 秒，需 ×1000 转时间。
-  - **连接历史**（`features/minion/connect-history.tsx`）：表格固定 12 列（中继节点〔名称+slug，如「本地开发（local-dev）」〕 / 版本 / 隧道类型 / 子流数 / 出口 IP / 本地地址 / 远端地址 / 接收 / 发送 / 连接时间 / 断开时间 / 连接时长），
-    行点击弹出详情对话框（连接信息 / 运行信息 / 隧道信息），样式与 `features/broker/history.tsx` 保持一致，默认每页 24 条。
-  - **活跃子流**（`features/minion/substreams.tsx`）：仅在线节点可点（离线置灰并 toast 提示，同中继节点详情的 `onlineOnly` 规则）。
-    探针侧接口没有独立路由，需经中心端内部代理 `/api/v3/br/{slug}/api/v3/agent/*` 转发到节点所在中继节点，
-    slug 直接取「基本信息」的 `broker_slug`（不再反查 `/brokers`）。
-    表格与结束子流交互复用 `features/broker/substreams.tsx` 的 `SubstreamsPanel`，只是 `load/kill` 换成探针实现。
+- 详情页 `/minions/:id` 当前三个选项卡，标题栏与「基本信息」共用一次 `minionApi.detail`（旧版 `/api/v1/minion`，含
+  `broker_slug`）：
+    - **基本信息**（`features/minion/basic-info.tsx`）：节点 / 系统 / 资源 / 归属信息 + 标签、人工备注、节点描述；
+      字段按 `param.MinionDetail` 全量渲染，内存类字段用 `formatBytes`，`boot_at` 是 Unix 秒，需 ×1000 转时间。
+    - **连接历史**（`features/minion/connect-history.tsx`）：表格固定 12 列（中继节点〔名称+slug，如「本地开发（local-dev）」〕 /
+      版本 / 隧道类型 / 子流数 / 出口 IP / 本地地址 / 远端地址 / 接收 / 发送 / 连接时间 / 断开时间 / 连接时长），
+      行点击弹出详情对话框（连接信息 / 运行信息 / 隧道信息），样式与 `features/broker/history.tsx` 保持一致，默认每页 24 条。
+    - **活跃子流**（`features/minion/substreams.tsx`）：仅在线节点可点（离线置灰并 toast 提示，同中继节点详情的 `onlineOnly`
+      规则）。
+      探针侧接口没有独立路由，需经中心端内部代理 `/api/v3/br/{slug}/api/v3/agent/*` 转发到节点所在中继节点，
+      slug 直接取「基本信息」的 `broker_slug`（不再反查 `/brokers`）。
+      表格与结束子流交互复用 `features/broker/substreams.tsx` 的 `SubstreamsPanel`，只是 `load/kill` 换成探针实现。
 
 ### 登录（旧版 `/api/v1`）
 
@@ -402,8 +503,7 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
 ### AI 助手（AG-UI + A2UI，实验性）
 
 `POST /api/v3/sse/ai-chat/run`（后端 `ssoc-manager/appv3/restapi/ai_chat.go`），前端封装
-`features/ai-chat/api.ts`，`/devui/ai-chat` 页面直接使用该接口。协议采用
-**AG-UI 1.0 传输 + A2UI 1.0 声明式 UI**：
+`features/ai-chat/api.ts`，`/devui/ai-chat` 页面直接使用该接口。协议采用 **AG-UI 1.0 传输 + A2UI 1.0 声明式 UI**：
 
 系统提示词按「强制 A2UI 规则 → 可用组件目录清单 → 管理员配置」拼接，组件 Schema 由模型按需查询。
 系统提示词负责判断用户处境（问候 / 条件不足 / 条件充分 / 部分数据 / 无数据）、可视化与交互原则、catalog 隔离；
@@ -434,13 +534,13 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
 
 - 响应为 **data-only SSE**（每帧 `data: {JSON}\n\n`，事件通过 JSON 的 `type` 区分）：
 
-  | AG-UI 事件 | 关键字段 | 说明 |
-  |---|---|---|
-  | `RUN_STARTED` | `threadId` / `runId` | 运行开始 |
-  | `ACTIVITY_SNAPSHOT` | `messageId` / `activityType` / `content` / `replace` | A2UI 载体 |
-  | `ACTIVITY_DELTA` | `messageId` / `activityType` / `patch` | 同一 run 内对已有 Surface 逐批追加操作 |
-  | `RUN_FINISHED` | `threadId` / `runId` | 运行结束 |
-  | `RUN_ERROR` | `message` / `code?` | 运行错误 |
+  | AG-UI 事件          | 关键字段                                             | 说明                                   |
+  |---------------------|------------------------------------------------------|----------------------------------------|
+  | `RUN_STARTED`       | `threadId` / `runId`                                 | 运行开始                               |
+  | `ACTIVITY_SNAPSHOT` | `messageId` / `activityType` / `content` / `replace` | A2UI 载体                              |
+  | `ACTIVITY_DELTA`    | `messageId` / `activityType` / `patch`               | 同一 run 内对已有 Surface 逐批追加操作 |
+  | `RUN_FINISHED`      | `threadId` / `runId`                                 | 运行结束                               |
+  | `RUN_ERROR`         | `message` / `code?`                                  | 运行错误                               |
 
 - 后端发送 `RUN_STARTED`，正常结束时发送 `RUN_FINISHED`；失败时仍可能直接断流。没有终止事件而流结束时，若已收到画布，
   前端保留画布及其摘要，并提示「服务端未确认本轮已完成」；若没收到画布，则提示没有画布或服务端错误详情。
@@ -489,7 +589,8 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
   `Heading`、`Stat`、`Progress`、`LineChart`、`BarChart`、`PieChart` 和 `Table`。同一个 Playground
   Surface 可组合多个互补视图；布局由 `Column` / `Grid` / `Section` 组成，不能把 Basic 组件混入。
   后端契约是 `agentic/a2uix/a2uixschema/copilotkit-subset-catalog.json`，
-  前端实现是 `features/ai-chat/playground-catalog.tsx`，只接受已实现的字面量属性和 `ChildList` 子组件引用；`Table` 使用静态 `columns` / `rows`，不支持动态绑定或子组件单元格。
+  前端实现是 `features/ai-chat/playground-catalog.tsx`，只接受已实现的字面量属性和 `ChildList` 子组件引用；`Table` 使用静态
+  `columns` / `rows`，不支持动态绑定或子组件单元格。
   新建 Surface 应显式填写所属目录 ID；Playground 布局与展示组件可在一个 Surface 内组合，Basic 组件需另建 Surface。
 - **UI 工具与组件**：`get_a2ui_components_schema` 供模型按需查组件定义；`agentic/a2uix/a2uixadk` 的
   `send_a2ui_json_to_client` 解析 A2UI v1.0 消息，按 Surface 聚合后通过 AG-UI 推送。
@@ -513,7 +614,8 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
   新增内容时若用户仍在底部（距底部 < 80px）自动贴底，向上翻阅历史时不打断；A2UI surface 与
   Markdown 的异步增高由 `ResizeObserver` 兜底补滚，容器设 `overflow-anchor: none` 防止锚定回跳。
 - 前端渲染：`fetch` + `ReadableStream` 解析 SSE，支持「停止生成」（`AbortController`）。聊天列表、会话和滚动仍由 React Web 管理；
-  所有 A2UI Surface 均由 `@a2ui/react` 的 `A2uiSurface` 与 `MessageProcessor` 渲染；Basic 与 Playground 目录通过各自的 React Catalog 实现，按钮动作直接回调现有聊天请求。
+  所有 A2UI Surface 均由 `@a2ui/react` 的 `A2uiSurface` 与 `MessageProcessor` 渲染；Basic 与 Playground 目录通过各自的
+  React Catalog 实现，按钮动作直接回调现有聊天请求。
 - **模型选择**：页面进入时调用 `GET /ai-chat-model/models` 获取允许使用的模型（仅配置启用时返回），
   输入框内左下角的下拉可切换（与主流聊天客户端一致，顶栏不再放模型选择）；选择结果存
   `localStorage` 的 `devui.ai-chat.model`，刷新后保留。
@@ -525,25 +627,25 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
   `themeStyle` 中的主题 token（卡片/按钮/输入框圆角与尺寸、caption/链接/错误色）映射到项目 CSS 变量，
   明暗切换自动生效。图表数据序列仍使用区分度较高的多色调色板。
 - **A2UI 观感细节**（全部在 `index.css` 的 `.a2ui-surface` / `.a2ui-alerts` / `.a2ui-detail` 段落，不改后端组件）：
-  - `caption` 变体原生渲染为 `<em>`，已统一去斜体；卡片首个 Text 作为标题（17px/600）；
-    h1~h5 有独立字号/字重，正文段间距 0.35em，caption 12px/灰。
-  - `render_alerts` 生成的列表按「同一 `createSurface` 内同时出现 `Icon` 与 `List`」识别，
-    渲染器给该块追加 `a2ui-alerts` 类：图标为 28px 状态色圆底、标题（13.5px/600）与时间同排
-    （时间右对齐、等宽数字）、描述另起一行，条目间 1px 分隔线且 hover 有底色，摘要上方带分隔线。
-  - `render_detail` 按「卡片列下存在嵌套 Column，且该 Column 直接包含 Row」识别，追加
-    `a2ui-detail` 类：标签固定 7rem（11px/600、字距 0.05em、灰色）、值 13px，行内 7px 上下内边距 +
-    hover 底色 + 行间 1px 分隔线，分组间 Divider 间距 0.375rem。
-  - `render_table`（卡片列里同时有表头 Row 与 List）用结构选择器做紧凑表格：表头 11px/600 灰色
-    带字距、正文 12px/1.45、表头与行内左右 10px、行间 1px 分隔线、斑马纹与 hover 底色、
-    单元格最多两行（`-webkit-line-clamp: 2`）、卡片内边距 1rem/1.125rem；单元格统一
-    `flex: 1 1 0` 等宽（后端不一定给 `weight`，如 `system_network_interfaces`），保证表头与数据列对齐。
-  - `Tabs` 为下划线选项卡（底部 1px 分隔线 + 激活项 2px `--primary` 下划线），不再用分段胶囊。
-  - `Chart` 视觉（`chart-view.tsx` + `index.css` 的 `.a2ui-chart-*` / `.a2ui-metric`）：
-    紫/青配色（`#8b5cf6 / #06b6d4 / #10b981 / #f59e0b / #ec4899 / #3b82f6`）；折线为平滑曲线 +
-    轻投影，单序列带渐变面积；柱状图顶部圆角 + 渐变 + hover 分组底色；Y 轴用 `niceBounds()`
-    按数据区间取整（不从 0 开始，避免曲线挤在顶部），柱状图仍从 0 起；网格为 3/6 虚线，
-    悬浮提示为实色方角卡片；`metric_card` 使用主题纯色数字；饼图居中显示总计，图例去掉进度条。
-  - A2UI 卡片与统计指标使用系统卡片背景与中性边框，保持明暗主题下的清晰层级。
+    - `caption` 变体原生渲染为 `<em>`，已统一去斜体；卡片首个 Text 作为标题（17px/600）；
+      h1~h5 有独立字号/字重，正文段间距 0.35em，caption 12px/灰。
+    - `render_alerts` 生成的列表按「同一 `createSurface` 内同时出现 `Icon` 与 `List`」识别，
+      渲染器给该块追加 `a2ui-alerts` 类：图标为 28px 状态色圆底、标题（13.5px/600）与时间同排
+      （时间右对齐、等宽数字）、描述另起一行，条目间 1px 分隔线且 hover 有底色，摘要上方带分隔线。
+    - `render_detail` 按「卡片列下存在嵌套 Column，且该 Column 直接包含 Row」识别，追加
+      `a2ui-detail` 类：标签固定 7rem（11px/600、字距 0.05em、灰色）、值 13px，行内 7px 上下内边距 +
+      hover 底色 + 行间 1px 分隔线，分组间 Divider 间距 0.375rem。
+    - `render_table`（卡片列里同时有表头 Row 与 List）用结构选择器做紧凑表格：表头 11px/600 灰色
+      带字距、正文 12px/1.45、表头与行内左右 10px、行间 1px 分隔线、斑马纹与 hover 底色、
+      单元格最多两行（`-webkit-line-clamp: 2`）、卡片内边距 1rem/1.125rem；单元格统一
+      `flex: 1 1 0` 等宽（后端不一定给 `weight`，如 `system_network_interfaces`），保证表头与数据列对齐。
+    - `Tabs` 为下划线选项卡（底部 1px 分隔线 + 激活项 2px `--primary` 下划线），不再用分段胶囊。
+    - `Chart` 视觉（`chart-view.tsx` + `index.css` 的 `.a2ui-chart-*` / `.a2ui-metric`）：
+      紫/青配色（`#8b5cf6 / #06b6d4 / #10b981 / #f59e0b / #ec4899 / #3b82f6`）；折线为平滑曲线 +
+      轻投影，单序列带渐变面积；柱状图顶部圆角 + 渐变 + hover 分组底色；Y 轴用 `niceBounds()`
+      按数据区间取整（不从 0 开始，避免曲线挤在顶部），柱状图仍从 0 起；网格为 3/6 虚线，
+      悬浮提示为实色方角卡片；`metric_card` 使用主题纯色数字；饼图居中显示总计，图例去掉进度条。
+    - A2UI 卡片与统计指标使用系统卡片背景与中性边框，保持明暗主题下的清晰层级。
 - **CopilotKit 评估结论（2026-11-20，已放弃）**：`@copilotkit/react-core@1.85` 的 `standardUI`
   确实包含 Card/Chart/Table/Tabs/表单等 shadcn 风格组件，观感更接近官方 playground；但
   `selfManagedAgents`（前端直连自建 AG-UI Agent）属于 **Enterprise Intelligence 付费层**，
@@ -587,7 +689,8 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
       `tenant: { account_id: number, project_id: number|null } | null`（Account 留空即单机版）。
     - **后端已知 BUG**：`model.VictoriaMetricsTenant.TenantID()` 在 `ProjectID != nil` 时
       拼的是 `AccountID`（得到 `1:1` 而不是 `1:2`），需要后端修正后前端「写入地址」预览才与实际一致。
-- `RedisConfig`：`id / enabled / addresses / username / password / cluster_mode / master_name / db / created_at / updated_at`
+- `RedisConfig`：
+  `id / enabled / addresses / username / password / cluster_mode / master_name / db / created_at / updated_at`
     - 单例配置，`GET /redis-config` 未配置时返回 `null`；`POST` 走 upsert（`$set` + `$setOnInsert.created_at`）。
     - **`cluster_mode` 与 `master_name` 可以共存**：go-redis 的 `NewUniversalClient` 在
       `MasterName != "" && (RouteByLatency || RouteRandomly || IsClusterMode)` 时返回 `NewFailoverClusterClient`
@@ -662,7 +765,8 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
       路径相同的节点自动合并；只有一个子节点且自身不是 Key 的目录会被**压缩成一段路径**（`a:b:c`），
       避免深层前缀把 Key 挤到右边；目录图标复用 `public/icons` 的 `folder` / `fold` / `unfold` SVG
       （`features/zip-file/file-icon.tsx` 的 `FolderIcon` / `CollapseIcon`，自动跟随明暗主题），
-      叶子 Key 前显示**大写类型徽标**（`STRING` / `HASH` / `ZSET` …，列表模式下同样显示），右侧为 Key 详情；进入页面即自动扫描一批（默认 `match=*`、`size=200`），
+      叶子 Key 前显示**大写类型徽标**（`STRING` / `HASH` / `ZSET` …，列表模式下同样显示），右侧为 Key 详情；进入页面即自动扫描一批（默认
+      `match=*`、`size=200`），
       底部「加载更多」按游标续扫，`cursor=0` 时显示「已加载全部」。
 - `OAuthConfig`：
   `name / enabled / client_id / client_secret / authorization_endpoint / token_endpoint / userinfo_endpoint / redirect_uris / scopes / created_at / updated_at`
@@ -774,11 +878,11 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
 - 预览（`content-preview.tsx`）：中心端/中继节点 WebDAV 与虚拟文件共用同一套预览逻辑，
   通过 `source.load` / `source.downloadUrl` / 可选 `source.save` 适配不同数据源；无 `save` 时为只读。
     - 先判断大小：大于 1MB 的文件默认不做文本预览，显示「文件过大，暂不支持文本预览」。
-  文本类文件在数据源提供 `loadRange` 时（当前仅 WebDAV 文件管理）改走**分片预览**：
-  以 HTTP `Range` 按 512KB 分段读取，标题下方提示「第 N / M 段」与总大小，用上一段 / 下一段
-  图标按钮翻页（已看过的片段会缓存，返回不重复请求；`TextDecoder` 流式解码避免截断多字节字符）；
-  分片模式下编辑器只读、隐藏保存按钮。服务端不支持 Range（返回 200）时回退整文件读取，
-  若整文件超过 64MB 则提示不支持分片下载。
+      文本类文件在数据源提供 `loadRange` 时（当前仅 WebDAV 文件管理）改走**分片预览**：
+      以 HTTP `Range` 按 512KB 分段读取，标题下方提示「第 N / M 段」与总大小，用上一段 / 下一段
+      图标按钮翻页（已看过的片段会缓存，返回不重复请求；`TextDecoder` 流式解码避免截断多字节字符）；
+      分片模式下编辑器只读、隐藏保存按钮。服务端不支持 Range（返回 200）时回退整文件读取，
+      若整文件超过 64MB 则提示不支持分片下载。
 - **Hex 视图**：预览栏提供 Hex 按钮，任意文件都能查看十六进制片段（`loadRange` 存在，或文件 ≤1MB 可整体读取时可用）。
   每页 64 KB，按 `偏移 | 十六进制 | ASCII` 展示，使用 Monaco（自定义 `hexdump` 语言给偏移与 ASCII 着色，
   关闭行号、自动换行与高亮行）渲染，支持选中复制与编辑器内搜索；顶部提供上一页 / 下一页图标按钮与
@@ -909,7 +1013,8 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
 - 缩进统一使用 **2 个空格**；`eslint.config.js` 的 `indent` 规则会校验此约定。
 - TypeScript 严格模式，`verbatimModuleSyntax`（类型导入用 `import type`）。
 - 不使用 `enum` 或命名空间（`erasableSyntaxOnly`），用字符串字面量联合 / `as const`。
-- 组件文件若导出非组件（常量/函数），优先拆到单独文件，或加 `// eslint-disable-next-line react-refresh/only-export-components`。
+- 组件文件若导出非组件（常量/函数），优先拆到单独文件，或加
+  `// eslint-disable-next-line react-refresh/only-export-components`。
   现有 `badge.tsx` / `button.tsx` / `file-icon.tsx` 三处保留了该告警作为基线，新增文件不要继续累积。
 - **不加注释**（除非用户要求）。
 - 复用已有工具函数，勿重复造轮子：
@@ -923,7 +1028,8 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
     - `DataPagination`
     - `useConfirmCountdown`
 - 表单校验统一用 `zod`；错误信息通过 `safeParse` 收集到 `Record<string, string>` 后渲染在字段下方。
-- 分页参数命名：v3 接口统一 `page/size`（搜索用 `q`），包括归档、CMDB 资产、探针节点；旧版 `/api/v1` 用 `current/size/keyword`，不要混用。
+- 分页参数命名：v3 接口统一 `page/size`（搜索用 `q`），包括归档、CMDB 资产、探针节点；旧版 `/api/v1` 用 `current/size/keyword`
+  ，不要混用。
 - 页面级数据加载用 `useCallback` 包 `load`，`useEffect(() => void load(), [load])`；并发请求用递增 `requestId` 防止旧响应覆盖新响应。
 
 ## 12. 明确禁止事项
@@ -941,10 +1047,12 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
 ## 13. 当前已知差异 / 待办
 
 - 探针节点页为「部门树 + 节点卡片」，部门数据复用 `/api/v3/cmdb/departments`；点击卡片会在卡片内部展开打开方式选择
-  （不再弹居中对话框）：「老 UI」跳转 `/legacy?path=/#/node/{id}`，由 `legacy.tsx` 把 `path` 传给 iframe（仅接受以 `/` 开头且非 `//` 的相对路径，
+  （不再弹居中对话框）：「老 UI」跳转 `/legacy?path=/#/node/{id}`，由 `legacy.tsx` 把 `path` 传给 iframe（仅接受以 `/` 开头且非
+  `//` 的相对路径，
   其它值回落到 `/`）；「开发 UI」跳转 `/minions/:id`，对应 `pages/minion-detail.tsx`，目前有「基本信息」「连接历史」「活跃子流」三个选项卡，
   其余内容待设计。三个选项卡共用一次 `minionApi.detail`（旧版 `/api/v1/minion`，已补 `broker_slug`，v3 暂无详情接口）；
-  活跃子流要经 `/api/v3/br/{slug}/api/v3/agent/*` 代理到所在中继节点，slug 直接复用详情里的 `broker_slug`。也**没有新建探针入口**。
+  活跃子流要经 `/api/v3/br/{slug}/api/v3/agent/*` 代理到所在中继节点，slug 直接复用详情里的 `broker_slug`。也
+  **没有新建探针入口**。
   部门树组件已抽到 `features/cmdb/department-tree.tsx`，`/configs/cmdb/browse` 与本页共用。
 - 搜索交互不统一：中继节点/反向代理为输入即筛选（前端过滤）；归档走服务端 `q`；探针节点虽把 `q` 传给
   v3 `/minions`，但后端 `service/minion.go` 尚未使用该参数，暂无过滤效果。
@@ -956,3 +1064,14 @@ Header 在表单中通过键值对编辑，提交为 JSON map。
 ---
 
 （如后端接口有增改，请以 `ssoc-manager/appv3/restapi/*.go` 当前实现为准，并及时更新本文件。）
+
+
+
+
+
+
+
+
+
+
+

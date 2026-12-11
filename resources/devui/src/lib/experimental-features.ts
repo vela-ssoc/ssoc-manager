@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react"
-import { Sparkles, type LucideIcon } from "lucide-react"
+import { Cpu, Sparkles, type LucideIcon } from "lucide-react"
 
 export interface ExperimentalFeature {
   id: string
@@ -14,6 +14,12 @@ export const EXPERIMENTAL_FEATURES: ExperimentalFeature[] = [
     name: "AI 助手",
     href: "/ai-chat",
     icon: Sparkles,
+  },
+  {
+    id: "unkernel",
+    name: "unkernel",
+    href: "/unkernel",
+    icon: Cpu,
   },
 ]
 
